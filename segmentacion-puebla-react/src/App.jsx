@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
-  Activity, AlertCircle, ArrowRight, BarChart3, Building2, CalendarDays, CheckCircle2, ChevronRight,
-  CircleHelp, Database, FileClock, GitBranch, LayoutDashboard, ListFilter,
-  MapPinned, Menu, RefreshCw, Search, ShieldCheck, TrendingUp, Warehouse, X,
+  Activity, AlertCircle, ArrowRight, BarChart3, CheckCircle2, ChevronRight,
+  CircleHelp, Database, GitBranch, LayoutDashboard, ListFilter,
+  MapPinned, Menu, RefreshCw, Search, ShieldCheck, Warehouse, X,
 } from 'lucide-react'
 import { apiGet, number, pct } from './api.js'
+import EstablishmentsMap from './components/EstablishmentsMap.jsx'
 import ActivityPicker from './components/ActivityPicker.jsx'
 import {
   Loading, ErrorMessage, Empty, Heading, Panel, Statistic, Field,
@@ -14,11 +15,9 @@ import {
 const NAV = [
   { id: 'inicio', label: 'Panel general', icon: LayoutDashboard },
   { id: 'perfil', label: 'Perfil municipal', icon: MapPinned },
-  { id: 'competencia', label: 'Competencia', icon: Building2 },
-  { id: 'nichos', label: 'Explorar nichos', icon: Search },
+  { id: 'nichos', label: 'Nichos y competencia', icon: Search },
   { id: 'similares', label: 'Municipios similares', icon: GitBranch },
   { id: 'segmentacion', label: 'Municipios clasificados', icon: ListFilter },
-  { id: 'historico', label: 'Comparación histórica', icon: FileClock },
   { id: 'cortes', label: 'Fuentes y cortes', icon: Database },
 ]
 
@@ -81,7 +80,7 @@ function Overview({ estado, cuts, go }) {
       <Panel title="Tu plataforma en acción" subtitle="Selecciona un módulo para empezar a explorar">
         <div className="quick-actions">{[
           { icon: MapPinned, title: 'Perfil económico', desc: 'Conoce las actividades principales de un municipio', to: 'perfil', color: 'mint' },
-          { icon: Search, title: 'Oportunidades por nicho', desc: 'Encuentra dónde se concentran los giros que te interesan', to: 'nichos', color: 'blue' },
+          { icon: Search, title: 'Nichos y competencia', desc: 'Encuentra dónde se concentran los giros que te interesan', to: 'nichos', color: 'blue' },
           { icon: GitBranch, title: 'Municipios similares', desc: 'Compara zonas del mismo grupo de K-Means', to: 'similares', color: 'violet' },
           { icon: ListFilter, title: 'Municipios clasificados', desc: 'Consulta los grupos y sus nuevas subdivisiones económicas', to: 'segmentacion', color: 'mint' },
         ].map(x => <button className="quick-row" key={x.to} onClick={() => go(x.to)}><span className={`quick-icon ${x.color}`}><x.icon size={18}/></span><span><strong>{x.title}</strong><small>{x.desc}</small></span><ChevronRight size={17}/></button>)}</div>
@@ -102,30 +101,42 @@ function ProfilePage({ municipalities, cuts }) {
     <Panel title="Selecciona tu municipio" subtitle="Los datos se obtienen del corte seleccionado en PostgreSQL"><div className="filter-grid three"><Field label="Municipio"><MunicipalitySelect municipalities={municipalities} value={municipio} onChange={setMunicipio}/></Field><Field label="Corte disponible"><CutSelect cuts={cuts} value={corte} onChange={setCorte}/></Field><Field label="Número de actividades"><select value={limit} onChange={e => setLimit(e.target.value)}><option value="10">10 actividades</option><option value="20">20 actividades</option><option value="50">50 actividades</option><option value="100">100 actividades</option></select></Field></div></Panel>
     {query.loading ? <Loading/> : query.error ? <ErrorMessage message={query.error} onRetry={query.retry}/> : data && <>
       <div className="inline-metrics"><div><span>Municipio</span><strong>{data.municipio?.nombre}</strong></div><div><span>Establecimientos</span><strong>{number(data.total_establecimientos)}</strong></div><div><span>Periodo consultado</span><strong>{data.corte?.periodo}</strong></div></div>
+      <MunicipalMap key={data.municipio.clave + ":" + data.corte.id} clave={data.municipio.clave} corte={data.corte.id}/>
       <div className="two-column profile-columns"><Panel title="Actividades predominantes" subtitle="Cantidad de establecimientos registrados"><ProfileBars activities={data.actividades || []} limit={10}/></Panel><Panel title="Detalle por clase SCIAN" subtitle="Ordenado por número de establecimientos"><div className="table-scroll"><table className="data-table"><thead><tr><th>Clase / actividad</th><th className="numeric">Cantidad</th><th className="numeric">%</th></tr></thead><tbody>{(data.actividades || []).map(a => <tr key={a.codigo_scian}><td><span className="table-code">{a.codigo_scian}</span><br/>{a.descripcion}</td><td className="numeric bold-number">{number(a.cantidad)}</td><td className="numeric">{pct(a.porcentaje)}</td></tr>)}</tbody></table></div></Panel></div>
     </>}
   </>
 }
 
-function ComparePage({ type, cuts }) {
-  const isCompetition = type === 'competencia'
+function MunicipalMap({ clave, corte }) {
+  const query = useQuery(`/api/v1/municipios/${clave}/ubicaciones`, { corte_id: corte })
+  const points = query.data?.ubicaciones || []
+  return <Panel title="Mapa de establecimientos" subtitle="Ubicaciones aproximadas registradas por INEGI · DENUE">
+    {query.loading ? <Loading text="Consultando coordenadas DENUE..."/> :
+      query.error ? <ErrorMessage message={query.error} onRetry={query.retry}/> :
+      points.length ? <>
+        <EstablishmentsMap points={points}/>
+        <p className="small-muted">{number(points.length)} ubicaciones mostradas{query.data.hay_mas && ' · El mapa muestra una parte de los registros georreferenciados.'}</p>
+      </> : <Empty title="Sin ubicaciones disponibles" description="No hay coordenadas DENUE utilizables para este municipio y corte."/>}
+  </Panel>
+}
+
+function ComparePage({ cuts }) {
   const [selected, setSelected] = useState(['461110'])
   const [orden, setOrden] = useState('cantidad')
   const [cut, setCut] = useState('')
   const [filters, setFilters] = useState({ giros: '461110', orden: 'cantidad' })
   const [validation, setValidation] = useState('')
-  const q = useQuery(isCompetition ? '/api/v1/competencia' : '/api/v1/nichos', filters)
+  const q = useQuery('/api/v1/nichos', filters)
   function submit(e) {
     e.preventDefault()
     if (!selected.length) { setValidation('Selecciona al menos una actividad económica.'); return }
     setValidation('')
     setFilters({ giros: selected.join(','), orden, ...(cut && { corte_id: cut }) })
   }
-  const title = isCompetition ? 'Analiza la competencia por municipio' : 'Encuentra dónde está tu nicho'
   return <>
-    <Heading eyebrow={isCompetition ? 'RF-04 · Análisis de competencia' : 'RF-05 · Búsqueda por nicho'} title={title} description={isCompetition ? 'Compara los establecimientos de uno o varios giros en los 217 municipios.' : 'Busca actividades por su nombre y descubre dónde tienen mayor presencia.'}/>
+    <Heading eyebrow="RF-04 · RF-05" title="Nichos y competencia" description="Busca uno o varios giros por nombre y compara su presencia en los 217 municipios."/>
     <Panel title="Configura tu análisis" subtitle="Busca por nombre y agrega varios giros; no necesitas memorizar códigos SCIAN"><form onSubmit={submit} className="filters-form"><div className="filter-grid three"><ActivityPicker label="Actividades o giros económicos" value={selected} onChange={setSelected} multiple/><Field label="Ordenar por"><select value={orden} onChange={e => setOrden(e.target.value)}><option value="cantidad">Más establecimientos</option><option value="porcentaje">Mayor porcentaje municipal</option></select></Field><Field label="Corte disponible"><CutSelect cuts={cuts} value={cut} onChange={setCut}/></Field></div><div className="form-bottom"><div className="examples"><span>Buscar también:</span>{EXAMPLES.map(x => <button type="button" className="chip" key={x.code} onClick={() => setSelected(old => [...new Set([...old, x.code])])}>{x.label}</button>)}</div><button className="primary-button" type="submit"><Search size={17}/> Analizar municipios</button></div>{validation && <div className="form-error">{validation}</div>}</form></Panel>
-    <Panel title="Resultados del análisis" subtitle={q.data ? `${number(q.data.municipios?.length)} municipios · ${q.data.giros?.length} giros · ${q.data.corte?.periodo}` : 'Ordenados según los giros seleccionados'} action={<ExportCSV rows={q.data?.municipios} filename={isCompetition ? 'competencia-puebla.csv' : 'nichos-puebla.csv'}/>}>{q.loading ? <Loading/> : q.error ? <ErrorMessage message={q.error} onRetry={q.retry}/> : <ResultsTable rows={q.data?.municipios || []} limit={15}/>}</Panel>
+    <Panel title="Resultados del análisis" subtitle={q.data ? `${number(q.data.municipios?.length)} municipios · ${q.data.giros?.length} giros · ${q.data.corte?.periodo}` : 'Ordenados según los giros seleccionados'} action={<ExportCSV rows={q.data?.municipios} filename="nichos-y-competencia-puebla.csv"/>}>{q.loading ? <Loading/> : q.error ? <ErrorMessage message={q.error} onRetry={q.retry}/> : <ResultsTable rows={q.data?.municipios || []} limit={15}/>}</Panel>
     <p className="footnote">Los establecimientos registrados indican concentración, no necesariamente demanda o rentabilidad.</p>
   </>
 }
@@ -144,24 +155,6 @@ function SimilarPage({ municipalities, cuts }) {
     <Heading eyebrow="RF-09 · Municipios similares" title="Encuentra mercados parecidos" description="Usa el grupo general o los subgrupos detallados para encontrar municipios con una composición económica semejante, y priorízalos por giro."/>
     <Panel title="Configura la comparación" subtitle="El filtro detallado limita la búsqueda a municipios de un mismo subgrupo"><form onSubmit={submit} className="filters-form"><div className="filter-grid two"><Field label="Municipio de referencia"><MunicipalitySelect municipalities={municipalities} value={municipio} onChange={setMunicipio}/></Field><ActivityPicker label="Actividad económica" value={giro} onChange={setGiro}/><Field label="Nivel de similitud"><select value={nivel} onChange={e => setNivel(e.target.value)}><option value="detallado">Detallado (subgrupo, si existe)</option><option value="general">General (grupo K-Means)</option></select></Field><Field label="Corte disponible"><CutSelect cuts={cuts} value={cut} onChange={setCut}/></Field></div><div className="form-bottom"><span className="filter-note">Los municipios se ordenan por establecimientos del giro.</span><button className="primary-button" type="submit"><Search size={17}/> Buscar similares</button></div>{validation && <div className="form-error">{validation}</div>}</form></Panel>
     {q.loading ? <Loading/> : q.error ? <ErrorMessage message={q.error} onRetry={q.retry}/> : q.data && <><div className="inline-metrics"><div><span>Municipio de referencia</span><strong>{sourceName}</strong></div><div><span>Grupo general</span><strong>Grupo {q.data.grupo}</strong></div><div><span>Nivel aplicado</span><strong>{q.data.nivel_aplicado === 'detallado' ? `Subgrupo ${q.data.grupo}.${q.data.subgrupo}` : 'General'}</strong></div><div><span>Municipios comparables</span><strong>{number(q.data.municipios?.length)}</strong></div></div>{q.data.nota_nivel && <div className="notice warning"><CircleHelp size={18}/>{q.data.nota_nivel}</div>}<Panel title="Municipios del mismo grupo" subtitle={`Excluye ${sourceName} · mayor a menor cantidad de establecimientos`} action={<ExportCSV rows={q.data.municipios} filename="municipios-similares.csv"/>}>{!q.data.hay_competidores ? <Empty title="Sin establecimientos de este giro" description={q.data.mensaje || 'Los demás municipios no registran establecimientos del giro.'}/> : <ResultsTable rows={q.data.municipios || []} limit={15}/>}</Panel></>}
-  </>
-}
-
-function HistoricalPage({ municipalities }) {
-  const [municipio, setMunicipio] = useState('21114')
-  const [giro, setGiro] = useState('461110')
-  const [submitted, setSubmitted] = useState({ municipio: '21114', giro: '461110' })
-  const [error, setError] = useState('')
-  const q = useQuery('/api/v1/historico', submitted)
-  function submit(e) { e.preventDefault(); if (!municipio || !giro) { setError('Selecciona un municipio y una actividad.'); return }; setError(''); setSubmitted({ municipio, giro }) }
-  const data = q.data?.datos || []
-  const max = Math.max(1, ...data.map(x => Number(x.cantidad)))
-  return <>
-    <Heading eyebrow="RF-07 · Comparación histórica" title="Analiza cómo evoluciona un giro" description="Consulta establecimientos y porcentajes para los cortes oficiales que se hayan importado."/>
-    <Panel title="Selecciona el análisis histórico"><form className="filters-form" onSubmit={submit}><div className="filter-grid two"><Field label="Municipio"><MunicipalitySelect municipalities={municipalities} value={municipio} onChange={setMunicipio}/></Field><ActivityPicker label="Actividad económica" value={giro} onChange={setGiro}/></div><div className="form-bottom"><span className="filter-note">Solo se comparan los cortes publicados.</span><button className="primary-button" type="submit"><TrendingUp size={17}/> Comparar cortes</button></div>{error && <div className="form-error">{error}</div>}</form></Panel>
-    <Panel title="Evolución de establecimientos" subtitle={`Municipio: ${municipalities.find(x => x.clave === submitted.municipio)?.nombre || submitted.municipio} · SCIAN ${submitted.giro}`}>
-      {q.loading ? <Loading/> : q.error ? <ErrorMessage message={q.error} onRetry={q.retry}/> : data.length ? <><div className="history-bars">{data.map(x => <div key={x.corte_id} className="history-row"><div className="history-row-top"><strong>{x.periodo}</strong><span>{number(x.cantidad)} establecimientos · {pct(x.porcentaje)}</span></div><div className="history-track"><div className="history-fill" style={{ width: `${Number(x.cantidad) / max * 100}%` }}/></div></div>)}</div>{data.length < 2 && <div className="notice warning"><CalendarDays size={19}/><span>Solo hay un corte publicado. La comparación 2023–2026 estará disponible al importar las ediciones oficiales.</span></div>}</> : <Empty title="Sin cortes históricos" description="No hay datos publicados para estos filtros."/>}
-    </Panel>
   </>
 }
 
@@ -236,11 +229,9 @@ export default function App() {
         {boot.loading && !boot.estado ? <Loading text="Conectando con FastAPI y PostgreSQL..."/> : <>
           {page === 'inicio' && <Overview estado={boot.estado} cuts={boot.cuts} go={go}/>}
           {page === 'perfil' && <ProfilePage municipalities={boot.municipalities} cuts={boot.cuts}/>}
-          {page === 'competencia' && <ComparePage type="competencia" cuts={boot.cuts}/>}
-          {page === 'nichos' && <ComparePage type="nichos" cuts={boot.cuts}/>}
+          {page === 'nichos' && <ComparePage cuts={boot.cuts}/>}
           {page === 'segmentacion' && <SegmentPage cuts={boot.cuts}/>}
           {page === 'similares' && <SimilarPage municipalities={boot.municipalities} cuts={boot.cuts}/>}
-          {page === 'historico' && <HistoricalPage municipalities={boot.municipalities}/>}
           {page === 'cortes' && <CutsPage estado={boot.estado} cuts={boot.cuts}/>}
         </>}
         <footer className="footer"><span>territorio. · Inteligencia comercial de Puebla</span><span>Fuente: INEGI / DENUE · Análisis de establecimientos registrados</span></footer>
