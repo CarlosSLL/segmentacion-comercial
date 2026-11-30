@@ -1,0 +1,92 @@
+
+import os
+import requests
+
+# Token de acceso a la API del DENUE
+TOKEN = os.getenv("DENUE_TOKEN")
+
+if not TOKEN:
+    raise SystemExit("ERROR: Falta configurar DENUE_TOKEN")
+
+# API oficial del INEGI
+BASE_URL = "https://www.inegi.org.mx/app/api/denue/v1/consulta"
+
+# Parámetros del método BuscarAreaAct
+# 21 = Puebla
+# 0 = Sin filtro para los demás campos
+# 1 a 10 = Primeros 10 establecimientos
+parametros = [
+    "21",  # Entidad federativa
+    "0",   # Municipio
+    "0",   # Localidad
+    "0",   # AGEB
+    "0",   # Manzana
+    "0",   # Sector
+    "0",   # Subsector
+    "0",   # Rama
+    "0",   # Clase SCIAN
+    "0",   # Nombre
+    "1",   # Registro inicial
+    "10",  # Registro final
+    "0"    # ID establecimiento
+]
+
+url = (
+    f"{BASE_URL}/BuscarAreaAct/"
+    + "/".join(parametros)
+    + f"/{TOKEN}"
+)
+
+try:
+    print("Conectando con el DENUE del INEGI...")
+
+    respuesta = requests.get(url, timeout=60)
+
+    if respuesta.status_code != 200:
+        raise ValueError(
+            f"Respuesta HTTP: {respuesta.status_code}"
+        )
+
+    datos = respuesta.json()
+
+print("Código HTTP:", respuesta.status_code)
+print("Tipo de respuesta:", type(datos).__name__)
+
+if isinstance(datos, dict):
+    print("Claves recibidas:", list(datos.keys()))
+
+    # Buscar mensajes de error de forma segura
+    for clave, valor in datos.items():
+        if clave.lower() in (
+            "message", "mensaje", "error", "detail"
+        ):
+            mensaje = str(valor).replace(TOKEN, "[OCULTO]")
+            print("Mensaje de INEGI:", mensaje[:300])
+
+    raise ValueError(
+        "INEGI devolvió un objeto en lugar de una lista"
+    )
+
+if not isinstance(datos, list):
+    raise ValueError("Formato de respuesta inesperado")
+
+    print(f"Establecimientos encontrados: {len(datos)}")
+
+    for negocio in datos:
+        area = str(negocio.get("AreaGeo", ""))
+
+        if not area.startswith("21") or len(area) < 5:
+            raise ValueError("Establecimiento fuera de Puebla")
+
+        print("\n--------------------")
+        print("ID:", negocio.get("Id"))
+        print("Nombre:", negocio.get("Nombre"))
+        print("Actividad:", negocio.get("Clase_actividad"))
+        print("Código SCIAN:", negocio.get("CLASE_ACTIVIDAD_ID"))
+        print("Municipio:", area[:5])
+
+except requests.RequestException:
+    print("Error de comunicación con INEGI")
+
+except ValueError as error:
+    print("Error:", error)

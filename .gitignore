@@ -1,0 +1,41 @@
+# Credenciales y configuraciones privadas
+.env
+.env.*
+!.env.example
+.aws/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# React / Node.js
+node_modules/
+dist/
+build/
+.vite/
+npm-debug.log*
+
+# Datos y modelos generados
+*.csv
+*.joblib
+*.dump
+*.backup
+*.sql.gz
+*.sqlite3
+*.db
+data/
+datasets/
+backups/
+exports/
+
+# Archivos temporales
+*.log
+*.zip
+.DS_Store

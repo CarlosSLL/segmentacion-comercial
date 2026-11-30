@@ -1,0 +1,250 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  Activity, AlertCircle, ArrowRight, BarChart3, Building2, CalendarDays, CheckCircle2, ChevronRight,
+  CircleHelp, Database, FileClock, GitBranch, LayoutDashboard, ListFilter,
+  MapPinned, Menu, RefreshCw, Search, ShieldCheck, TrendingUp, Warehouse, X,
+} from 'lucide-react'
+import { apiGet, number, pct } from './api.js'
+import ActivityPicker from './components/ActivityPicker.jsx'
+import {
+  Loading, ErrorMessage, Empty, Heading, Panel, Statistic, Field,
+  MunicipalitySelect, CutSelect, ResultsTable, ProfileBars, ExportCSV,
+} from './components/Widgets.jsx'
+
+const NAV = [
+  { id: 'inicio', label: 'Panel general', icon: LayoutDashboard },
+  { id: 'perfil', label: 'Perfil municipal', icon: MapPinned },
+  { id: 'competencia', label: 'Competencia', icon: Building2 },
+  { id: 'nichos', label: 'Explorar nichos', icon: Search },
+  { id: 'similares', label: 'Municipios similares', icon: GitBranch },
+  { id: 'segmentacion', label: 'Municipios clasificados', icon: ListFilter },
+  { id: 'historico', label: 'Comparación histórica', icon: FileClock },
+  { id: 'cortes', label: 'Fuentes y cortes', icon: Database },
+]
+
+const EXAMPLES = [
+  { code: '461110', label: 'Abarrotes' },
+  { code: '467111', label: 'Ferreterías' },
+]
+
+function useQuery(path, params = {}, enabled = true) {
+  const key = JSON.stringify(params)
+  const [state, setState] = useState({ data: null, loading: Boolean(enabled), error: '' })
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    if (!path || !enabled) {
+      setState({ data: null, loading: false, error: '' })
+      return
+    }
+    const controller = new AbortController()
+    setState(s => ({ ...s, loading: true, error: '' }))
+    apiGet(path, JSON.parse(key), controller.signal)
+      .then(data => { if (!controller.signal.aborted) setState({ data, loading: false, error: '' }) })
+      .catch(err => { if (!controller.signal.aborted) setState({ data: null, loading: false, error: err.message }) })
+    return () => controller.abort()
+  }, [path, key, enabled, version])
+  return { ...state, retry: () => setVersion(x => x + 1) }
+}
+
+function TopBar({ page, estado, onMenu, onReload }) {
+  const active = NAV.find(x => x.id === page)
+  return <div className="topbar">
+    <button className="mobile-menu icon-button" onClick={onMenu} aria-label="Abrir menú"><Menu size={21}/></button>
+    <div className="breadcrumbs"><span>Plataforma</span><ChevronRight size={15}/><strong>{active?.label}</strong></div>
+    <div className="topbar-right"><span className="online-pill"><span className="status-dot"/>{estado?.corte?.estado === 'publicado' ? 'Corte publicado' : 'Estado por verificar'}</span><button className="icon-button" aria-label="Actualizar datos de pantalla" title="Volver a consultar la API" onClick={onReload}><RefreshCw size={17}/></button><span className="avatar">P</span></div>
+  </div>
+}
+
+function Sidebar({ page, go, opened, close }) {
+  return <><div className={`sidebar-backdrop ${opened ? 'visible' : ''}`} onClick={close}/><aside className={`sidebar ${opened ? 'open' : ''}`}>
+    <div className="brand"><div className="brand-symbol"><BarChart3 size={25}/></div><div><strong>territorio<span>.</span></strong><small>INTELIGENCIA COMERCIAL</small></div><button className="icon-button close-menu" onClick={close} aria-label="Cerrar menú"><X size={18}/></button></div>
+    <div className="nav-label">ESPACIO DE ANÁLISIS</div>
+    <nav className="navigation" aria-label="Navegación principal">{NAV.map(item => <button key={item.id} className={`nav-item ${page === item.id ? 'selected' : ''}`} onClick={() => { go(item.id); close() }}><item.icon size={19}/><span>{item.label}</span>{page === item.id && <span className="nav-pip"/>}</button>)}</nav>
+    <div className="sidebar-bottom"><div className="source-box"><div className="source-circle"><Database size={18}/></div><div><strong>Fuente oficial</strong><span>INEGI · DENUE</span></div><ShieldCheck size={17}/></div><p>Datos de establecimientos comerciales del estado de Puebla.</p></div>
+  </aside></>
+}
+
+function Overview({ estado, cuts, go }) {
+  const profile = useQuery('/api/v1/municipios/21114/perfil', { limite: 7, ...(estado?.corte?.id ? { corte_id: estado.corte.id } : {}) }, Boolean(estado?.corte?.id))
+  return <>
+    <div className="hero"><div className="hero-copy"><div className="hero-kicker"><Activity size={14}/> PLATAFORMA DE INTELIGENCIA COMERCIAL</div><h1>Descubre el potencial comercial de <em>Puebla.</em></h1><p>Explora establecimientos, identifica competencia y compara municipios con información del DENUE y segmentación K-Means.</p><button className="hero-button" onClick={() => go('nichos')}>Explorar oportunidades <ArrowRight size={17}/></button></div><div className="hero-art" aria-hidden="true"><div className="hero-circle one"/><div className="hero-circle two"/><div className="hero-orbit"/><div className="hero-glass"><BarChart3 size={42}/><span className="mini-data"><i/><i/><i/><i/><i/></span></div></div></div>
+    <div className="stats-grid">
+      <Statistic icon={Warehouse} label="Establecimientos" value={number(estado?.establecimientos)} sub="Registros del corte publicado" tint="mint"/>
+      <Statistic icon={MapPinned} label="Municipios" value={number(estado?.municipios)} sub="Cobertura estatal" tint="blue"/>
+      <Statistic icon={ListFilter} label="Indicadores" value={number(estado?.indicadores)} sub="Actividades por municipio" tint="gold"/>
+      <Statistic icon={GitBranch} label="Grupos K-Means" value={estado?.modelo?.numero_clusters ?? '—'} sub={estado?.modelo ? `Silhouette: ${Number(estado.modelo.silhouette_score).toFixed(4)}` : 'Modelo no disponible'} tint="violet"/>
+    </div>
+    <div className="two-column">
+      <Panel title="Actividades destacadas en Puebla" subtitle="Municipio de Puebla · establecimientos por clase SCIAN" action={<button className="link-button" onClick={() => go('perfil')}>Ver perfil <ArrowRight size={15}/></button>}>
+        {profile.loading ? <Loading/> : profile.error ? <ErrorMessage message={profile.error} onRetry={profile.retry}/> : <ProfileBars activities={profile.data?.actividades || []} limit={7}/>}
+      </Panel>
+      <Panel title="Tu plataforma en acción" subtitle="Selecciona un módulo para empezar a explorar">
+        <div className="quick-actions">{[
+          { icon: MapPinned, title: 'Perfil económico', desc: 'Conoce las actividades principales de un municipio', to: 'perfil', color: 'mint' },
+          { icon: Search, title: 'Oportunidades por nicho', desc: 'Encuentra dónde se concentran los giros que te interesan', to: 'nichos', color: 'blue' },
+          { icon: GitBranch, title: 'Municipios similares', desc: 'Compara zonas del mismo grupo de K-Means', to: 'similares', color: 'violet' },
+          { icon: ListFilter, title: 'Municipios clasificados', desc: 'Consulta los grupos y sus nuevas subdivisiones económicas', to: 'segmentacion', color: 'mint' },
+        ].map(x => <button className="quick-row" key={x.to} onClick={() => go(x.to)}><span className={`quick-icon ${x.color}`}><x.icon size={18}/></span><span><strong>{x.title}</strong><small>{x.desc}</small></span><ChevronRight size={17}/></button>)}</div>
+      </Panel>
+    </div>
+    <div className="info-strip"><div className="info-strip-icon"><CircleHelp size={19}/></div><div><strong>La consulta ya funciona; la automatización está pendiente.</strong><span>Esta versión lee resultados almacenados. En la siguiente etapa conectaremos un trabajador para detectar nuevos cortes sin abrir la terminal.</span></div><button className="link-button" onClick={() => go('cortes')}>Ver fuente <ArrowRight size={15}/></button></div>
+  </>
+}
+
+function ProfilePage({ municipalities, cuts }) {
+  const [municipio, setMunicipio] = useState('21114')
+  const [corte, setCorte] = useState('')
+  const [limit, setLimit] = useState('20')
+  const query = useQuery(municipio ? `/api/v1/municipios/${municipio}/perfil` : '', { ...(corte && { corte_id: corte }), limite: limit }, !!municipio)
+  const data = query.data
+  return <>
+    <Heading eyebrow="RF-03 · Perfil económico municipal" title="Conoce la actividad de cada municipio" description="Consulta las clases económicas, el número de establecimientos y su peso dentro del municipio."/>
+    <Panel title="Selecciona tu municipio" subtitle="Los datos se obtienen del corte seleccionado en PostgreSQL"><div className="filter-grid three"><Field label="Municipio"><MunicipalitySelect municipalities={municipalities} value={municipio} onChange={setMunicipio}/></Field><Field label="Corte disponible"><CutSelect cuts={cuts} value={corte} onChange={setCorte}/></Field><Field label="Número de actividades"><select value={limit} onChange={e => setLimit(e.target.value)}><option value="10">10 actividades</option><option value="20">20 actividades</option><option value="50">50 actividades</option><option value="100">100 actividades</option></select></Field></div></Panel>
+    {query.loading ? <Loading/> : query.error ? <ErrorMessage message={query.error} onRetry={query.retry}/> : data && <>
+      <div className="inline-metrics"><div><span>Municipio</span><strong>{data.municipio?.nombre}</strong></div><div><span>Establecimientos</span><strong>{number(data.total_establecimientos)}</strong></div><div><span>Periodo consultado</span><strong>{data.corte?.periodo}</strong></div></div>
+      <div className="two-column profile-columns"><Panel title="Actividades predominantes" subtitle="Cantidad de establecimientos registrados"><ProfileBars activities={data.actividades || []} limit={10}/></Panel><Panel title="Detalle por clase SCIAN" subtitle="Ordenado por número de establecimientos"><div className="table-scroll"><table className="data-table"><thead><tr><th>Clase / actividad</th><th className="numeric">Cantidad</th><th className="numeric">%</th></tr></thead><tbody>{(data.actividades || []).map(a => <tr key={a.codigo_scian}><td><span className="table-code">{a.codigo_scian}</span><br/>{a.descripcion}</td><td className="numeric bold-number">{number(a.cantidad)}</td><td className="numeric">{pct(a.porcentaje)}</td></tr>)}</tbody></table></div></Panel></div>
+    </>}
+  </>
+}
+
+function ComparePage({ type, cuts }) {
+  const isCompetition = type === 'competencia'
+  const [selected, setSelected] = useState(['461110'])
+  const [orden, setOrden] = useState('cantidad')
+  const [cut, setCut] = useState('')
+  const [filters, setFilters] = useState({ giros: '461110', orden: 'cantidad' })
+  const [validation, setValidation] = useState('')
+  const q = useQuery(isCompetition ? '/api/v1/competencia' : '/api/v1/nichos', filters)
+  function submit(e) {
+    e.preventDefault()
+    if (!selected.length) { setValidation('Selecciona al menos una actividad económica.'); return }
+    setValidation('')
+    setFilters({ giros: selected.join(','), orden, ...(cut && { corte_id: cut }) })
+  }
+  const title = isCompetition ? 'Analiza la competencia por municipio' : 'Encuentra dónde está tu nicho'
+  return <>
+    <Heading eyebrow={isCompetition ? 'RF-04 · Análisis de competencia' : 'RF-05 · Búsqueda por nicho'} title={title} description={isCompetition ? 'Compara los establecimientos de uno o varios giros en los 217 municipios.' : 'Busca actividades por su nombre y descubre dónde tienen mayor presencia.'}/>
+    <Panel title="Configura tu análisis" subtitle="Busca por nombre y agrega varios giros; no necesitas memorizar códigos SCIAN"><form onSubmit={submit} className="filters-form"><div className="filter-grid three"><ActivityPicker label="Actividades o giros económicos" value={selected} onChange={setSelected} multiple/><Field label="Ordenar por"><select value={orden} onChange={e => setOrden(e.target.value)}><option value="cantidad">Más establecimientos</option><option value="porcentaje">Mayor porcentaje municipal</option></select></Field><Field label="Corte disponible"><CutSelect cuts={cuts} value={cut} onChange={setCut}/></Field></div><div className="form-bottom"><div className="examples"><span>Buscar también:</span>{EXAMPLES.map(x => <button type="button" className="chip" key={x.code} onClick={() => setSelected(old => [...new Set([...old, x.code])])}>{x.label}</button>)}</div><button className="primary-button" type="submit"><Search size={17}/> Analizar municipios</button></div>{validation && <div className="form-error">{validation}</div>}</form></Panel>
+    <Panel title="Resultados del análisis" subtitle={q.data ? `${number(q.data.municipios?.length)} municipios · ${q.data.giros?.length} giros · ${q.data.corte?.periodo}` : 'Ordenados según los giros seleccionados'} action={<ExportCSV rows={q.data?.municipios} filename={isCompetition ? 'competencia-puebla.csv' : 'nichos-puebla.csv'}/>}>{q.loading ? <Loading/> : q.error ? <ErrorMessage message={q.error} onRetry={q.retry}/> : <ResultsTable rows={q.data?.municipios || []} limit={15}/>}</Panel>
+    <p className="footnote">Los establecimientos registrados indican concentración, no necesariamente demanda o rentabilidad.</p>
+  </>
+}
+
+function SimilarPage({ municipalities, cuts }) {
+  const [municipio, setMunicipio] = useState('21154')
+  const [giro, setGiro] = useState('461110')
+  const [nivel, setNivel] = useState('detallado')
+  const [cut, setCut] = useState('')
+  const [params, setParams] = useState({ municipio: '21154', giro: '461110', nivel: 'detallado' })
+  const [validation, setValidation] = useState('')
+  const q = useQuery(params.municipio ? `/api/v1/municipios/${params.municipio}/similares` : '', { giro: params.giro, nivel: params.nivel, ...(params.cut && { corte_id: params.cut }) })
+  const sourceName = municipalities.find(x => x.clave === params.municipio)?.nombre || params.municipio
+  function submit(e) { e.preventDefault(); if (!municipio || !giro) { setValidation('Selecciona un municipio y una actividad económica.'); return }; setValidation(''); setParams({ municipio, giro, nivel, cut }) }
+  return <>
+    <Heading eyebrow="RF-09 · Municipios similares" title="Encuentra mercados parecidos" description="Usa el grupo general o los subgrupos detallados para encontrar municipios con una composición económica semejante, y priorízalos por giro."/>
+    <Panel title="Configura la comparación" subtitle="El filtro detallado limita la búsqueda a municipios de un mismo subgrupo"><form onSubmit={submit} className="filters-form"><div className="filter-grid two"><Field label="Municipio de referencia"><MunicipalitySelect municipalities={municipalities} value={municipio} onChange={setMunicipio}/></Field><ActivityPicker label="Actividad económica" value={giro} onChange={setGiro}/><Field label="Nivel de similitud"><select value={nivel} onChange={e => setNivel(e.target.value)}><option value="detallado">Detallado (subgrupo, si existe)</option><option value="general">General (grupo K-Means)</option></select></Field><Field label="Corte disponible"><CutSelect cuts={cuts} value={cut} onChange={setCut}/></Field></div><div className="form-bottom"><span className="filter-note">Los municipios se ordenan por establecimientos del giro.</span><button className="primary-button" type="submit"><Search size={17}/> Buscar similares</button></div>{validation && <div className="form-error">{validation}</div>}</form></Panel>
+    {q.loading ? <Loading/> : q.error ? <ErrorMessage message={q.error} onRetry={q.retry}/> : q.data && <><div className="inline-metrics"><div><span>Municipio de referencia</span><strong>{sourceName}</strong></div><div><span>Grupo general</span><strong>Grupo {q.data.grupo}</strong></div><div><span>Nivel aplicado</span><strong>{q.data.nivel_aplicado === 'detallado' ? `Subgrupo ${q.data.grupo}.${q.data.subgrupo}` : 'General'}</strong></div><div><span>Municipios comparables</span><strong>{number(q.data.municipios?.length)}</strong></div></div>{q.data.nota_nivel && <div className="notice warning"><CircleHelp size={18}/>{q.data.nota_nivel}</div>}<Panel title="Municipios del mismo grupo" subtitle={`Excluye ${sourceName} · mayor a menor cantidad de establecimientos`} action={<ExportCSV rows={q.data.municipios} filename="municipios-similares.csv"/>}>{!q.data.hay_competidores ? <Empty title="Sin establecimientos de este giro" description={q.data.mensaje || 'Los demás municipios no registran establecimientos del giro.'}/> : <ResultsTable rows={q.data.municipios || []} limit={15}/>}</Panel></>}
+  </>
+}
+
+function HistoricalPage({ municipalities }) {
+  const [municipio, setMunicipio] = useState('21114')
+  const [giro, setGiro] = useState('461110')
+  const [submitted, setSubmitted] = useState({ municipio: '21114', giro: '461110' })
+  const [error, setError] = useState('')
+  const q = useQuery('/api/v1/historico', submitted)
+  function submit(e) { e.preventDefault(); if (!municipio || !giro) { setError('Selecciona un municipio y una actividad.'); return }; setError(''); setSubmitted({ municipio, giro }) }
+  const data = q.data?.datos || []
+  const max = Math.max(1, ...data.map(x => Number(x.cantidad)))
+  return <>
+    <Heading eyebrow="RF-07 · Comparación histórica" title="Analiza cómo evoluciona un giro" description="Consulta establecimientos y porcentajes para los cortes oficiales que se hayan importado."/>
+    <Panel title="Selecciona el análisis histórico"><form className="filters-form" onSubmit={submit}><div className="filter-grid two"><Field label="Municipio"><MunicipalitySelect municipalities={municipalities} value={municipio} onChange={setMunicipio}/></Field><ActivityPicker label="Actividad económica" value={giro} onChange={setGiro}/></div><div className="form-bottom"><span className="filter-note">Solo se comparan los cortes publicados.</span><button className="primary-button" type="submit"><TrendingUp size={17}/> Comparar cortes</button></div>{error && <div className="form-error">{error}</div>}</form></Panel>
+    <Panel title="Evolución de establecimientos" subtitle={`Municipio: ${municipalities.find(x => x.clave === submitted.municipio)?.nombre || submitted.municipio} · SCIAN ${submitted.giro}`}>
+      {q.loading ? <Loading/> : q.error ? <ErrorMessage message={q.error} onRetry={q.retry}/> : data.length ? <><div className="history-bars">{data.map(x => <div key={x.corte_id} className="history-row"><div className="history-row-top"><strong>{x.periodo}</strong><span>{number(x.cantidad)} establecimientos · {pct(x.porcentaje)}</span></div><div className="history-track"><div className="history-fill" style={{ width: `${Number(x.cantidad) / max * 100}%` }}/></div></div>)}</div>{data.length < 2 && <div className="notice warning"><CalendarDays size={19}/><span>Solo hay un corte publicado. La comparación 2023–2026 estará disponible al importar las ediciones oficiales.</span></div>}</> : <Empty title="Sin cortes históricos" description="No hay datos publicados para estos filtros."/>}
+    </Panel>
+  </>
+}
+
+function SegmentPage({ cuts }) {
+  const [cut, setCut] = useState('')
+  const [group, setGroup] = useState(null)
+  const [subgroup, setSubgroup] = useState('todos')
+  const [search, setSearch] = useState('')
+  const q = useQuery('/api/v1/segmentacion', cut ? { corte_id: cut } : {})
+  const groups = q.data?.grupos || []
+  const active = groups.find(x => x.grupo === group) || groups[0]
+  const filtered = (active?.municipios || []).filter(m => (subgroup === 'todos' || String(m.subgrupo) === subgroup) && m.nombre.toLocaleLowerCase('es-MX').includes(search.trim().toLocaleLowerCase('es-MX')))
+  return <>
+    <Heading eyebrow="RF-02 · Segmentación económica" title="Municipios clasificados" description="Explora los grupos generales de K-Means y la segmentación más precisa por subsectores SCIAN. Cada municipio aparece en su grupo correspondiente."/>
+    <Panel title="Modelo y corte" subtitle="Los grupos son resultados almacenados en PostgreSQL"><div className="filter-grid two"><Field label="Corte publicado"><CutSelect value={cut} onChange={x => { setCut(x); setGroup(null); setSubgroup('todos') }} cuts={cuts}/></Field><div className="segment-model-info"><span>Calidad del agrupamiento general</span><strong>{q.data?.modelo?.silhouette_score?.toFixed(4) ?? '—'} · k={q.data?.modelo?.numero_clusters ?? '—'}</strong></div></div></Panel>
+    {q.loading ? <Loading text="Consultando grupos y subgrupos..."/> : q.error ? <ErrorMessage message={q.error} onRetry={q.retry}/> : <>
+      <div className="segment-card-grid">{groups.map(g => <button type="button" key={g.grupo} className={`segment-card ${active?.grupo === g.grupo ? 'active' : ''}`} onClick={() => { setGroup(g.grupo); setSubgroup('todos'); setSearch('') }}>
+        <div className="segment-card-head"><span>GRUPO {g.grupo}</span><span className="segment-count">{g.cantidad_municipios} municipios</span></div>
+        <strong>{g.nombre}</strong>
+        <div className="segment-traits">{g.sectores.slice(0,3).map(s => <span key={s.sector}>{s.nombre} {s.porcentaje_promedio}%</span>)}</div>
+        <small>{g.subgrupos.length ? `${g.subgrupos.length} subgrupos detallados` : 'Sin subdivisión detallada'}</small>
+      </button>)}</div>
+      {active && <Panel title={`Grupo ${active.grupo} · ${active.cantidad_municipios} municipios`} subtitle="Selecciona un subgrupo para ver exactamente qué municipios lo integran">
+        {!!active.subgrupos.length && <div className="subgroup-buttons"><button type="button" className={subgroup === 'todos' ? 'active' : ''} onClick={() => setSubgroup('todos')}>Todos · {active.cantidad_municipios}</button>{active.subgrupos.map(s => <button type="button" key={s.subgrupo} className={subgroup === String(s.subgrupo) ? 'active' : ''} onClick={() => setSubgroup(String(s.subgrupo))}>{s.nombre} · {s.cantidad_municipios}</button>)}</div>}
+        {subgroup !== 'todos' && active.subgrupos.length > 0 && <div className="segment-traits subtraits">{active.subgrupos.find(s => String(s.subgrupo) === subgroup)?.sectores.slice(0,3).map(s => <span key={s.sector}>{s.nombre} · {s.porcentaje_promedio}%</span>)}</div>}
+        <div className="segment-search"><Search size={18}/><input aria-label="Filtrar municipios del grupo" placeholder="Buscar municipio dentro del grupo..." value={search} onChange={e => setSearch(e.target.value)}/><strong>{filtered.length} resultados</strong></div>
+        <div className="municipality-grid">{filtered.map(m => <div className="municipality-tile" key={m.clave}><div><strong>{m.nombre}</strong><small>{m.clave}</small></div><span>{m.subgrupo === null ? `Grupo ${m.grupo}` : `${m.grupo}.${m.subgrupo}`}</span></div>)}</div>
+        {!filtered.length && <Empty title="Sin municipios para ese filtro" description="Prueba con otro nombre o subgrupo."/>}
+        {!active.subgrupos.length && <div className="notice warning"><CircleHelp size={18}/> Este grupo todavía no tiene una subdivisión detallada. Se conserva su clasificación general.</div>}
+      </Panel>}
+      <p className="footnote">Los grupos indican semejanza de proporciones económicas, no proximidad geográfica ni rentabilidad de negocios.</p>
+    </>}
+  </>
+}
+
+function CutsPage({ cuts, estado }) {
+  return <><Heading eyebrow="RF-01 · RF-06 · RF-08" title="Fuentes, cortes y versiones" description="Consulta qué capturas están publicadas y qué información utiliza el modelo comercial."/><Panel title="Cortes disponibles" subtitle="Solo se muestran capturas publicadas y válidas"><div className="table-scroll"><table className="data-table"><thead><tr><th>Corte</th><th>Periodo</th><th>Revisión</th><th>Estado</th></tr></thead><tbody>{cuts.map(c => <tr key={c.id}><td className="bold-number">#{c.id}</td><td>{c.periodo}</td><td>{c.revision}</td><td><span className="success-tag"><CheckCircle2 size={14}/> Publicado</span></td></tr>)}</tbody></table></div>{!cuts.length && <Empty title="Sin cortes publicados"/>}</Panel><div className="two-column"><Panel title="Datos del modelo actual"><div className="detail-list"><div><span>Identificador</span><strong>{estado?.modelo?.id ?? '—'}</strong></div><div><span>Grupos K-Means</span><strong>{estado?.modelo?.numero_clusters ?? '—'}</strong></div><div><span>Silhouette Score</span><strong>{estado?.modelo?.silhouette_score ?? '—'}</strong></div><div><span>Corte del modelo</span><strong>{estado?.corte?.periodo ?? '—'}</strong></div></div></Panel><Panel title="Estado de la actualización"><div className="notice warning full"><CircleHelp size={20}/><span>La lectura de los datos está operativa. La detección de nuevos cortes y el procesamiento automático al visitar la web aún deben integrarse con el trabajador de EC2.</span></div><p className="small-muted">Una captura de API identificada por fecha no debe confundirse con una edición histórica oficial del DENUE.</p></Panel></div></>
+}
+
+export default function App() {
+  const [page, setPage] = useState('inicio')
+  const [opened, setOpened] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [boot, setBoot] = useState({ estado: null, municipalities: [], cuts: [], loading: true, error: '' })
+  useEffect(() => {
+    const controller = new AbortController()
+    setBoot(s => ({...s, loading: true, error: ''}))
+    Promise.allSettled([
+      apiGet('/api/v1/estado', {}, controller.signal),
+      apiGet('/api/v1/municipios', {}, controller.signal),
+      apiGet('/api/v1/cortes', {}, controller.signal),
+    ]).then(results => {
+      if (controller.signal.aborted) return
+      const failures = results.filter(x => x.status === 'rejected')
+      setBoot({
+        estado: results[0].status === 'fulfilled' ? results[0].value : null,
+        municipalities: results[1].status === 'fulfilled' ? results[1].value : [],
+        cuts: results[2].status === 'fulfilled' ? results[2].value : [],
+        error: failures.length ? 'No fue posible consultar todos los datos de FastAPI. Comprueba que Uvicorn esté activo en el puerto 8000.' : '',
+        loading: false,
+      })
+    })
+    return () => controller.abort()
+  }, [reloadKey])
+
+  function go(next) { setPage(next); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  return <div className="app-shell">
+    <Sidebar page={page} go={go} opened={opened} close={() => setOpened(false)} />
+    <div className="main-shell"><TopBar page={page} estado={boot.estado} onMenu={() => setOpened(true)} onReload={() => setReloadKey(k => k + 1)}/>
+      <main className="content">
+        {boot.error && <div className="global-error"><AlertCircle size={18}/><span>{boot.error}</span><button onClick={() => setReloadKey(k => k + 1)}>Reintentar</button></div>}
+        {boot.loading && !boot.estado ? <Loading text="Conectando con FastAPI y PostgreSQL..."/> : <>
+          {page === 'inicio' && <Overview estado={boot.estado} cuts={boot.cuts} go={go}/>}
+          {page === 'perfil' && <ProfilePage municipalities={boot.municipalities} cuts={boot.cuts}/>}
+          {page === 'competencia' && <ComparePage type="competencia" cuts={boot.cuts}/>}
+          {page === 'nichos' && <ComparePage type="nichos" cuts={boot.cuts}/>}
+          {page === 'segmentacion' && <SegmentPage cuts={boot.cuts}/>}
+          {page === 'similares' && <SimilarPage municipalities={boot.municipalities} cuts={boot.cuts}/>}
+          {page === 'historico' && <HistoricalPage municipalities={boot.municipalities}/>}
+          {page === 'cortes' && <CutsPage estado={boot.estado} cuts={boot.cuts}/>}
+        </>}
+        <footer className="footer"><span>territorio. · Inteligencia comercial de Puebla</span><span>Fuente: INEGI / DENUE · Análisis de establecimientos registrados</span></footer>
+      </main>
+    </div>
+  </div>
+}
