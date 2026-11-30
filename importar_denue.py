@@ -24,6 +24,8 @@ from dotenv import load_dotenv
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from denue_bloqueo import bloqueo_importacion
+
 load_dotenv(override=True)
 TOKEN = os.getenv("DENUE_TOKEN", "").strip()
 BUCKET = os.getenv("S3_BUCKET", "").strip()
@@ -34,6 +36,19 @@ DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
 BASE = "https://www.inegi.org.mx/app/api/denue/v1/consulta"
 PAGINA = 100  # Tamaño probado con Acajete
 PAUSA = 0.3  # Trato conservador al servicio público
+
+
+class ErrorConsultaDenue(RuntimeError):
+    def __init__(self, mensaje, transitorio):
+        super().__init__(mensaje)
+        self.transitorio = transitorio
+
+
+def consulta_transitoria(exc):
+    if isinstance(exc, requests.HTTPError):
+        return exc.response is not None and exc.response.status_code in {408, 429, 500, 502, 503, 504}
+    return isinstance(exc, (requests.ConnectionError, requests.Timeout, requests.exceptions.RetryError,
+                            requests.exceptions.ChunkedEncodingError))
 
 
 def sesion_http():
@@ -58,9 +73,10 @@ def api(s, *partes):
         r.raise_for_status()
         datos = r.json()
     except (requests.RequestException, ValueError) as exc:
-        raise RuntimeError(
+        raise ErrorConsultaDenue(
             f"No se pudo consultar DENUE ({type(exc).__name__}); "
-            "revisa la red, el token y el estado del servicio."
+            "revisa la red, el token y el estado del servicio.",
+            consulta_transitoria(exc),
         ) from None
     if not isinstance(datos, list):
         raise RuntimeError(
@@ -354,7 +370,8 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        with bloqueo_importacion():
+            main()
     except Exception as exc:
         # No se imprimen direcciones de solicitud ni credenciales.
         print(f"ERROR {type(exc).__name__}: {str(exc).replace(TOKEN, '[OCULTO]')[:300]}")

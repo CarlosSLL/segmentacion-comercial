@@ -2,6 +2,8 @@
 import re
 import requests
 import psycopg
+
+from denue_bloqueo import bloqueo_importacion
 from getpass import getpass
 
 # Servicio oficial de INEGI
@@ -71,7 +73,8 @@ def importar_municipios():
 
 if __name__ == "__main__":
     try:
-        importar_municipios()
+        with bloqueo_importacion():
+            importar_municipios()
     except Exception as error:
         print(f"Error durante la importación: {error}")
         raise

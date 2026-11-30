@@ -1,8 +1,8 @@
 # Actualización del DENUE en EC2
 
-El worker lee el mes y año impresos en la portada del documento metodológico vigente del INEGI. Por ejemplo, `DENUE 05/2026` se registra como `DENUE_2026-05`. El documento y la [nota de corrección del INEGI](https://www.inegi.org.mx/app/mapa/denue/nota.pdf) identifican las ediciones por mes y año. La nota identifica la API como uno de los medios de publicación. La fecha de la petición y las cabeceras HTTP quedan fuera de la decisión. [Documento metodológico vigente](https://www.inegi.org.mx/contenidos/temas/directorio/doc/metodologia.pdf)
+El worker lee el mes y año impresos en la portada del documento metodológico vigente del INEGI. Por ejemplo, `DENUE 05/2026` se usa como edición oficial de referencia `2026-05`. La fecha de la petición y las cabeceras HTTP quedan fuera de la detección de ediciones. [Documento metodológico vigente](https://www.inegi.org.mx/contenidos/temas/directorio/doc/metodologia.pdf) · [Nota de corrección del INEGI](https://www.inegi.org.mx/app/mapa/denue/nota.pdf)
 
-La API DENUE entrega datos vigentes y carece de un selector de edición. Por eso el corte registra una captura validada contra `Cuantificar` y una edición oficial de referencia. El worker compara el documento antes y después de la extracción y guarda una copia junto con los JSON originales en S3. Las correcciones del mismo mes se consideran parte de la misma edición; quedan fuera de la actualización automática. [Métodos de la API DENUE](https://www.inegi.org.mx/servicios/api-denue/default.html)
+La API DENUE entrega datos vigentes y carece de un selector de edición. El corte `CAP_2026-05_20261130` identifica una **captura de la API iniciada el 30 de noviembre de 2026 UTC** con la edición `2026-05` como referencia. La captura se valida contra `Cuantificar`. La coincidencia del documento antes y después de la extracción no garantiza que los datos sean una instantánea histórica oficial. En S3, `captura.json.gz` consigna las dos fuentes, la edición de referencia, el inicio y fin UTC de la extracción y la cantidad de registros. Las correcciones dentro del mismo mes quedan fuera de la actualización automática. Los cortes previos con etiqueta `DENUE_AAAA-MM` se siguen reconociendo para deduplicación. [Métodos de la API DENUE](https://www.inegi.org.mx/servicios/api-denue/default.html)
 
 ## Instalación
 
@@ -25,7 +25,7 @@ DENUE_INTERVALO_SEGUNDOS=86400
 DENUE_EDICION_BASE=2026-05
 ```
 
-Elige `DENUE_EDICION_BASE` después de comprobar qué edición cubre tu último corte. El valor anterior es un ejemplo. La primera ejecución compara con esa fecha y con las ediciones previamente publicadas por el worker. Si tu corte anterior solo tiene fecha de captura, verifica su procedencia antes de fijar la base. Los valores de conexión (incluido `DB_PORT`), `DENUE_TOKEN` y `S3_BUCKET` se toman de la configuración existente. La sesión o el rol de la EC2 necesita escribir en `raw/denue/ediciones/` y `modelos/` del bucket existente.
+Elige `DENUE_EDICION_BASE` después de comprobar qué edición cubre tu último corte. El valor anterior es un ejemplo. La primera ejecución compara con esa fecha y con las ediciones de referencia de las capturas previas del worker. Si tu corte anterior solo tiene fecha de captura, verifica su procedencia antes de fijar la base. Los valores de conexión (incluido `DB_PORT`), `DENUE_TOKEN` y `S3_BUCKET` se toman de la configuración existente. La sesión o el rol de la EC2 necesita `s3:ListBucket` para el prefijo `raw/denue/ediciones/` y `s3:PutObject` en ese prefijo y en `modelos/` del bucket existente.
 
 Si FastAPI usa una unidad systemd, añade esta configuración a su override con `systemctl edit <unidad-fastapi>`:
 
@@ -34,7 +34,9 @@ Si FastAPI usa una unidad systemd, añade esta configuración a su override con 
 EnvironmentFile=/etc/default/denue-worker
 ```
 
-Si Uvicorn se ejecuta desde una terminal, exporta `DENUE_DIRECTORIO_ESTADO` y `DENUE_INTERVALO_SEGUNDOS` antes de iniciarlo. Al abrir el panel, la consulta existente a `GET /api/v1/estado` deja una señal local en segundo plano. La unidad `.path` activa el mismo servicio que la unidad `.timer`. El timer despierta cada 15 minutos y el worker solo comprueba INEGI si transcurrió el intervalo configurado. El candado de archivo se mantiene durante toda la ejecución y el sistema operativo lo libera cuando el proceso termina.
+Si Uvicorn se ejecuta desde una terminal, exporta `DENUE_DIRECTORIO_ESTADO` y `DENUE_INTERVALO_SEGUNDOS` antes de iniciarlo. Al abrir el panel, la consulta existente a `GET /api/v1/estado` deja una señal local en segundo plano. La unidad `.path` activa el mismo servicio que la unidad `.timer`, cuyo pulso es cada 15 minutos. Ambos respetan la próxima comprobación registrada en disco.
+
+El worker y los comandos manuales `importar_denue.py`, `importar_municipios.py`, `importar_muestra_denue.py` y las tres variantes de `reanudar_denue*.py --reanudar` comparten `worker.lock`. Ejecuta todos desde este checkout, con la misma cuenta Linux y el mismo `DENUE_DIRECTORIO_ESTADO`. El sistema operativo libera el bloqueo al cerrar el proceso. Conserva el archivo mientras los servicios estén activos. Cuando un importador manual tiene el candado, el worker difiere la comprobación hasta la siguiente activación.
 
 ```bash
 sudo systemd-analyze verify /etc/systemd/system/denue-worker.{service,timer,path}
@@ -45,28 +47,51 @@ systemctl list-timers denue-worker.timer
 journalctl -u denue-worker.service -n 50
 ```
 
-Habilitar estas unidades permite una carga real si el INEGI anuncia una edición posterior a la base. La simulación local usa servicios simulados y se ejecuta sin iniciar systemd:
+Habilitar estas unidades permite una carga real si el INEGI anuncia una edición posterior a la base.
+
+## Verificación de solo lectura
+
+Ejecuta este comando con la configuración del servicio. Consulta la portada oficial, el corte de referencia y el catálogo municipal en una transacción PostgreSQL de solo lectura. En S3 únicamente lista hasta un objeto del prefijo del worker. Informa si hay una edición posterior sin descargar establecimientos, crear registros, guardar objetos, cambiar el estado local ni entrenar.
 
 ```bash
-./venv/bin/python -m unittest -v test_worker_denue
+sudo systemd-run --wait --pipe --collect \
+  -p User=ubuntu -p WorkingDirectory=/home/ubuntu/segmentacion-puebla \
+  -p EnvironmentFile=/etc/default/denue-worker \
+  /home/ubuntu/segmentacion-puebla/venv/bin/python worker_denue.py --verificar
 ```
 
-La simulación recorre 217 claves municipales, envía los originales a un cliente S3 simulado, registra el corte con un cursor simulado y comprueba que el entrenamiento recibe el corte correcto. También cubre ediciones sin novedades, errores de S3 y fallos de entrenamiento.
+Para simular una carga completa sin servicios reales:
+
+```bash
+./venv/bin/python -m unittest discover -v
+```
+
+La simulación recorre 217 claves municipales, envía originales y metadatos a S3 simulado y registra el corte con PostgreSQL simulado. La suite también verifica el bloqueo, los reintentos tras fallos de INEGI, S3 y PostgreSQL, la caducidad de AWS antes y durante la carga, la recuperación de revisiones interrumpidas, el rechazo de coberturas incompletas y el modo de solo lectura.
+
+Resultado de la revisión del 30 de noviembre de 2026: 19 pruebas aprobadas con `python -m unittest discover -v`. La caducidad de AWS Academy, la exclusión de procesos y las transacciones de publicación se comprobaron con servicios simulados. Sigue pendiente validar `--verificar` con la cuenta del servicio en EC2.
+
+## Credenciales temporales de AWS Academy
+
+El token de sesión de Academy caduca junto con la clave temporal. Una comprobación de `ListObjectsV2` detecta errores como `ExpiredToken` antes de reservar un corte. Si el token caduca durante la importación o al subir un modelo, se registra `aws_credenciales`; el corte en preparación queda en error si PostgreSQL está disponible. Los objetos parciales conservan su prefijo y el último corte publicado sigue visible. Esa categoría no activa el backoff rápido, porque repetir la operación con la misma sesión vencida vuelve a fallar. [Credenciales temporales de AWS](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_temp_use-resources.html)
+
+Renueva la sesión en AWS Academy y actualiza las tres variables de la fuente de credenciales que ya usa el servicio, o las tres entradas del perfil configurado: clave de acceso, clave secreta y token de sesión. Las variables de entorno tienen prioridad sobre un perfil de archivo. Una nueva ejecución de este servicio vuelve a leer la fuente de credenciales. Usa primero `--verificar` con el mismo usuario y entorno de systemd; si funciona, puedes iniciar de inmediato otro intento con el comando de recuperación. [Configuración de credenciales del SDK](https://docs.aws.amazon.com/sdkref/latest/guide/feature-static-credentials.html)
 
 ## Recuperación
 
-1. Consulta `journalctl -u denue-worker.service`. Cada comprobación termina con una entrada JSON con fecha UTC, estado, registros validados, duración y, si aplica, el error. PostgreSQL conserva el inicio y desenlace de la importación en `importaciones_log`.
-2. Corrige la causa registrada. Una edición incompleta queda en `error` y el último corte publicado sigue atendiendo las consultas. Si el proceso terminó abruptamente, la siguiente comprobación marca como fallida la revisión interrumpida del worker.
-3. Espera la siguiente comprobación o, para reintentar de inmediato, detén las activaciones y confirma que el servicio esté inactivo. Quita únicamente el sello local de la última comprobación, ejecuta el servicio y vuelve a habilitar las activaciones. El próximo intento reserva una revisión y un prefijo nuevos. Conserva los prefijos parciales para auditoría.
+1. Consulta `journalctl -u denue-worker.service` y `/var/lib/denue-worker/estado.json`. El estado conserva por separado `ultima_comprobacion` (incluido un intento en curso), `ultima_comprobacion_exitosa` (publicado o sin novedad) y `ultimo_error` (se conserva después de un éxito). Cada resultado registra fecha UTC, estado, registros validados, duración y, cuando aplica, el tipo de error. PostgreSQL conserva el inicio y el desenlace de la importación en `importaciones_log`.
+2. Para errores transitorios el worker programa hasta tres reintentos separados por 15, 30 y 60 minutos. Tras agotarlos espera el intervalo normal, con un mínimo de una hora, hasta una comprobación exitosa. El timer puede sumar hasta 15 minutos a esa espera. Los errores de configuración, credenciales o validación usan el intervalo normal. Si el proceso termina abruptamente, el siguiente intento registra la interrupción y marca la revisión en preparación como fallida.
+3. Si necesitas reintentar de inmediato tras corregir la causa, detén las activaciones y confirma que el servicio esté inactivo. Ejecuta `--ahora` con el entorno del servicio y vuelve a habilitar las activaciones. El worker reserva una revisión nueva para la fecha de captura o una ruta nueva si cambió el día UTC. Conserva las revisiones parciales para auditoría. Recupera los cortes del worker con este procedimiento; los comandos manuales de reanudación rechazan estos cortes.
 
 ```bash
 sudo systemctl stop denue-worker.timer denue-worker.path
 systemctl is-active denue-worker.service
-# Continúa únicamente cuando el servicio esté inactivo.
-sudo -u ubuntu rm -f /var/lib/denue-worker/ultima-comprobacion
-sudo systemctl start --no-block denue-worker.service
+# Continúa únicamente si el servicio está inactivo.
+sudo systemd-run --wait --pipe --collect \
+  -p User=ubuntu -p WorkingDirectory=/home/ubuntu/segmentacion-puebla \
+  -p EnvironmentFile=/etc/default/denue-worker \
+  /home/ubuntu/segmentacion-puebla/venv/bin/python worker_denue.py --ahora
 sudo systemctl start denue-worker.timer denue-worker.path
 journalctl -u denue-worker.service -f
 ```
 
-La publicación, los indicadores y los dos modelos nuevos se confirman en una sola transacción PostgreSQL tras subir los artefactos S3. Una falla después de una subida puede dejar un objeto S3 sin referencia. Los establecimientos de una revisión fallida se conservan asociados a esa revisión para diagnóstico. Evita ejecutar a la vez los importadores manuales y el worker en la misma EC2.
+La publicación, los indicadores y los dos modelos nuevos se confirman en una sola transacción PostgreSQL tras verificar la cobertura de 217 municipios y subir los artefactos S3. Una falla después de una subida puede dejar un objeto S3 sin referencia. Los establecimientos de una revisión fallida se conservan asociados a esa revisión para diagnóstico.

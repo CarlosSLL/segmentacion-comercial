@@ -3,6 +3,8 @@ import os
 import re
 import json
 import boto3
+
+from denue_bloqueo import bloqueo_importacion
 import psycopg
 import requests
 
@@ -242,9 +244,10 @@ def almacenar(datos, establecimientos):
 
 if __name__ == "__main__":
     try:
-        datos = descargar()
-        establecimientos = validar(datos)
-        almacenar(datos, establecimientos)
+        with bloqueo_importacion():
+            datos = descargar()
+            establecimientos = validar(datos)
+            almacenar(datos, establecimientos)
 
     except Exception as error:
         print("Error:", str(error))
