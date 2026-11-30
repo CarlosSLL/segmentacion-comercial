@@ -56,7 +56,7 @@ function TopBar({ page, estado, onMenu, onReload }) {
 
 function Sidebar({ page, go, opened, close }) {
   return <><div className={`sidebar-backdrop ${opened ? 'visible' : ''}`} onClick={close}/><aside className={`sidebar ${opened ? 'open' : ''}`}>
-    <div className="brand"><div className="brand-symbol"><BarChart3 size={25}/></div><div><strong>territorio<span>.</span></strong><small>INTELIGENCIA COMERCIAL</small></div><button className="icon-button close-menu" onClick={close} aria-label="Cerrar menú"><X size={18}/></button></div>
+    <div className="brand"><div className="brand-symbol"><BarChart3 size={25}/></div><div><strong className="brand-name">Segmentacion Comercial</strong></div><button className="icon-button close-menu" onClick={close} aria-label="Cerrar menú"><X size={18}/></button></div>
     <div className="nav-label">ESPACIO DE ANÁLISIS</div>
     <nav className="navigation" aria-label="Navegación principal">{NAV.map(item => <button key={item.id} className={`nav-item ${page === item.id ? 'selected' : ''}`} onClick={() => { go(item.id); close() }}><item.icon size={19}/><span>{item.label}</span>{page === item.id && <span className="nav-pip"/>}</button>)}</nav>
     <div className="sidebar-bottom"><div className="source-box"><div className="source-circle"><Database size={18}/></div><div><strong>Fuente oficial</strong><span>INEGI · DENUE</span></div><ShieldCheck size={17}/></div><p>Datos de establecimientos comerciales del estado de Puebla.</p></div>
@@ -71,7 +71,6 @@ function Overview({ estado, cuts, go }) {
       <Statistic icon={Warehouse} label="Establecimientos" value={number(estado?.establecimientos)} sub="Registros del corte publicado" tint="mint"/>
       <Statistic icon={MapPinned} label="Municipios" value={number(estado?.municipios)} sub="Cobertura estatal" tint="blue"/>
       <Statistic icon={ListFilter} label="Indicadores" value={number(estado?.indicadores)} sub="Actividades por municipio" tint="gold"/>
-      <Statistic icon={GitBranch} label="Grupos K-Means" value={estado?.modelo?.numero_clusters ?? '—'} sub={estado?.modelo ? `Silhouette: ${Number(estado.modelo.silhouette_score).toFixed(4)}` : 'Modelo no disponible'} tint="violet"/>
     </div>
     <div className="two-column">
       <Panel title="Actividades destacadas en Puebla" subtitle="Municipio de Puebla · establecimientos por clase SCIAN" action={<button className="link-button" onClick={() => go('perfil')}>Ver perfil <ArrowRight size={15}/></button>}>
@@ -124,19 +123,22 @@ function ComparePage({ cuts }) {
   const [selected, setSelected] = useState(['461110'])
   const [orden, setOrden] = useState('cantidad')
   const [cut, setCut] = useState('')
-  const [filters, setFilters] = useState({ giros: '461110', orden: 'cantidad' })
+  const [filters, setFilters] = useState({ giros: '461110' })
   const [validation, setValidation] = useState('')
   const q = useQuery('/api/v1/nichos', filters)
+  const rows = React.useMemo(() => [...(q.data?.municipios || [])].sort((a, b) =>
+    Number(b[orden]) - Number(a[orden]) || a.municipio.localeCompare(b.municipio, 'es-MX')
+  ), [q.data, orden])
   function submit(e) {
     e.preventDefault()
     if (!selected.length) { setValidation('Selecciona al menos una actividad económica.'); return }
     setValidation('')
-    setFilters({ giros: selected.join(','), orden, ...(cut && { corte_id: cut }) })
+    setFilters({ giros: selected.join(','), ...(cut && { corte_id: cut }) })
   }
   return <>
     <Heading eyebrow="RF-04 · RF-05" title="Nichos y competencia" description="Busca uno o varios giros por nombre y compara su presencia en los 217 municipios."/>
-    <Panel title="Configura tu análisis" subtitle="Busca por nombre y agrega varios giros; no necesitas memorizar códigos SCIAN"><form onSubmit={submit} className="filters-form"><div className="filter-grid three"><ActivityPicker label="Actividades o giros económicos" value={selected} onChange={setSelected} multiple/><Field label="Ordenar por"><select value={orden} onChange={e => setOrden(e.target.value)}><option value="cantidad">Más establecimientos</option><option value="porcentaje">Mayor porcentaje municipal</option></select></Field><Field label="Corte disponible"><CutSelect cuts={cuts} value={cut} onChange={setCut}/></Field></div><div className="form-bottom"><div className="examples"><span>Buscar también:</span>{EXAMPLES.map(x => <button type="button" className="chip" key={x.code} onClick={() => setSelected(old => [...new Set([...old, x.code])])}>{x.label}</button>)}</div><button className="primary-button" type="submit"><Search size={17}/> Analizar municipios</button></div>{validation && <div className="form-error">{validation}</div>}</form></Panel>
-    <Panel title="Resultados del análisis" subtitle={q.data ? `${number(q.data.municipios?.length)} municipios · ${q.data.giros?.length} giros · ${q.data.corte?.periodo}` : 'Ordenados según los giros seleccionados'} action={<ExportCSV rows={q.data?.municipios} filename="nichos-y-competencia-puebla.csv"/>}>{q.loading ? <Loading/> : q.error ? <ErrorMessage message={q.error} onRetry={q.retry}/> : <ResultsTable rows={q.data?.municipios || []} limit={15}/>}</Panel>
+    <Panel title="Configura tu análisis" subtitle="Busca por nombre y agrega varios giros; no necesitas memorizar códigos SCIAN"><form onSubmit={submit} className="filters-form"><div className="filter-grid two"><ActivityPicker label="Actividades o giros económicos" value={selected} onChange={setSelected} multiple/><Field label="Corte disponible"><CutSelect cuts={cuts} value={cut} onChange={setCut}/></Field></div><div className="form-bottom"><div className="examples"><span>Buscar también:</span>{EXAMPLES.map(x => <button type="button" className="chip" key={x.code} onClick={() => setSelected(old => [...new Set([...old, x.code])])}>{x.label}</button>)}</div><button className="primary-button" type="submit"><Search size={17}/> Analizar municipios</button></div>{validation && <div className="form-error">{validation}</div>}</form></Panel>
+    <Panel title="Resultados del análisis" subtitle={q.data ? `${number(q.data.municipios?.length)} municipios · ${q.data.giros?.length} giros · ${q.data.corte?.periodo}` : 'Ordenados según los giros seleccionados'} action={<ExportCSV rows={rows} filename="nichos-y-competencia-puebla.csv"/>}>{q.loading ? <Loading/> : q.error ? <ErrorMessage message={q.error} onRetry={q.retry}/> : <><div className="results-order"><Field label="Ordenar resultados"><select value={orden} onChange={e => setOrden(e.target.value)}><option value="cantidad">Cantidad de mayor a menor</option><option value="porcentaje">Porcentaje municipal de mayor a menor</option></select></Field></div><ResultsTable rows={rows} limit={15}/></>}</Panel>
     <p className="footnote">Los establecimientos registrados indican concentración, no necesariamente demanda o rentabilidad.</p>
   </>
 }
@@ -234,7 +236,7 @@ export default function App() {
           {page === 'similares' && <SimilarPage municipalities={boot.municipalities} cuts={boot.cuts}/>}
           {page === 'cortes' && <CutsPage estado={boot.estado} cuts={boot.cuts}/>}
         </>}
-        <footer className="footer"><span>territorio. · Inteligencia comercial de Puebla</span><span>Fuente: INEGI / DENUE · Análisis de establecimientos registrados</span></footer>
+        <footer className="footer"><span>Segmentacion Comercial · Puebla</span><span>Fuente: INEGI / DENUE · Análisis de establecimientos registrados</span></footer>
       </main>
     </div>
   </div>
