@@ -1,4 +1,4 @@
-# Territorio — Plataforma React de segmentación comercial Puebla
+# Segmentacion Comercial — Plataforma React de segmentación comercial Puebla
 
 Frontend React + Vite de **solo lectura**, conectado a `api_puebla_v2.py` (FastAPI) en una única EC2.
 
