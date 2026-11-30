@@ -29,3 +29,8 @@
 @media(max-width:900px){.municipality-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:680px){.segment-card-grid,.municipality-grid{grid-template-columns:1fr}}
 
 .sector-filter{width:100%;border:1px solid #dfe8ec;min-height:39px;padding:7px 10px;background:#f9fcfd;border-radius:8px;color:#486574;font-size:11px}
+.establishments-map {
+  height: clamp(280px, 48vh, 480px);
+  isolation: isolate;
+  border-radius: 12px;
+}

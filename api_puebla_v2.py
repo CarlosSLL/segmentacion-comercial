@@ -9,14 +9,18 @@ No ejecuta ETL, no entrena modelos y no modifica la base de datos.
 from pathlib import Path
 from decimal import Decimal
 from collections import defaultdict
-import unicodedata
+import logging
 import os
 import re
+import unicodedata
 
 import psycopg
 from psycopg.rows import dict_row
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
+from botocore.exceptions import BotoCoreError, ClientError
+
+from ubicaciones_denue import leer_ubicaciones
 
 load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
 
@@ -136,6 +140,27 @@ def perfil(clave: str, corte_id: int | None = None, limite: int = Query(20, ge=1
             a["porcentaje"] = num(a["porcentaje"])
         return {"corte": corte, "municipio": {"clave": clave, "nombre": m["nombre"]},
                 "total_establecimientos": total, "actividades": actividades}
+
+
+@app.get("/api/v1/municipios/{clave}/ubicaciones")
+def ubicaciones(clave: str, corte_id: int | None = None, limite: int = Query(2000, ge=1, le=5000)):
+    validar_clave(clave)
+    with db() as conn, conn.cursor() as cur:
+        corte = corte_publicado(cur, corte_id)
+        cur.execute("SELECT ruta_s3 FROM cortes_denue WHERE id = %s", (corte["id"],))
+        ruta = cur.fetchone()["ruta_s3"]
+        cur.execute("""
+            SELECT id_denue, nombre FROM establecimientos_corte
+             WHERE corte_id = %s AND clave_municipio = %s
+        """, (corte["id"], clave))
+        establecimientos = {fila["id_denue"]: fila["nombre"] for fila in cur.fetchall()}
+
+    try:
+        puntos = leer_ubicaciones(ruta, clave, establecimientos, limite + 1)
+    except (BotoCoreError, ClientError, OSError, ValueError) as exc:
+        logging.getLogger(__name__).warning("Lectura DENUE fallida: %s", type(exc).__name__)
+        raise HTTPException(503, "No fue posible consultar el archivo de coordenadas del DENUE.") from exc
+    return {"ubicaciones": puntos[:limite], "hay_mas": len(puntos) > limite}
 
 
 def comparar_giros(giros: str, corte_id: int | None, orden: str):

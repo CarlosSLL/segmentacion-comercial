@@ -1,10 +1,10 @@
 # Territorio — Plataforma React de segmentación comercial Puebla
 
-Frontend React + Vite de **solo lectura**, conectado a `api_puebla.py` (FastAPI) en una única EC2. No requiere más recursos de AWS.
+Frontend React + Vite de **solo lectura**, conectado a `api_puebla_v2.py` (FastAPI) en una única EC2.
 
 ## Requisitos
 
-- FastAPI debe estar ejecutándose en la **misma EC2** en `127.0.0.1:8000`.
+- FastAPI debe estar ejecutándose en la **misma EC2** con `uvicorn api_puebla_v2:app --host 127.0.0.1 --port 8000`.
 - Node.js 20.19+ o 22.12+ y npm.
 - PostgreSQL y los datos del DENUE ya publicados.
 
@@ -29,12 +29,12 @@ En VS Code Remote SSH, reenviar el **puerto 5173** y abrir `http://localhost:517
 ## Módulos
 
 - Panel general (estado del corte, estadísticas, perfil de Puebla).
-- Perfil municipal (RF-03).
-- Competencia (RF-04).
-- Nichos económicos (RF-05).
+- Perfil municipal con mapa Leaflet y OpenStreetMap (RF-03).
+- Nichos y competencia con búsqueda y exportación comunes (RF-04 y RF-05).
 - Municipios similares por K-Means (RF-09).
-- Comparación histórica (RF-07, solo cortes **realmente disponibles**).
 - Fuentes y cortes.
+
+El mapa consulta los archivos originales del DENUE en la ruta S3 del corte publicado y comprueba cada ID contra los establecimientos del municipio en PostgreSQL. El esquema del repositorio guarda la identificación de los establecimientos y el importador conserva la respuesta original en S3. La API necesita `boto3` y acceso de lectura a esos objetos (`s3:GetObject` y, para rutas con prefijo, `s3:ListBucket`). El mapa muestra hasta 2,000 puntos por consulta y avisa cuando hay más. Si faltan coordenadas válidas, muestra un estado vacío.
 
 ## IMPORTANTE: automatización
 
@@ -51,8 +51,7 @@ GET /api/v1/estado
 GET /api/v1/municipios
 GET /api/v1/cortes
 GET /api/v1/municipios/{clave}/perfil?limite=20&corte_id=4
-GET /api/v1/competencia?giros=461110,467111&orden=cantidad
+GET /api/v1/municipios/{clave}/ubicaciones?corte_id=4
 GET /api/v1/nichos?giros=461110&orden=porcentaje
 GET /api/v1/municipios/{clave}/similares?giro=461110
-GET /api/v1/historico?municipio=21114&giro=461110
 ```
