@@ -1,0 +1,9 @@
+boto3
+joblib
+numpy
+pandas
+psycopg[binary]
+pypdf[crypto]
+python-dotenv
+requests
+scikit-learn

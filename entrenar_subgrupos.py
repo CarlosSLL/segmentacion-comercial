@@ -12,6 +12,7 @@ import math
 import os
 import uuid
 from collections import Counter
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -37,9 +38,9 @@ def db():
     )
 
 
-def cargar(corte_id):
-    with db() as conn, conn.cursor() as cur:
-        cur.execute("SELECT periodo FROM cortes_denue WHERE id=%s AND estado='publicado'", (corte_id,))
+def cargar(corte_id, *, conn=None, estado_requerido='publicado'):
+    with (db() if conn is None else nullcontext(conn)) as conn, conn.cursor() as cur:
+        cur.execute("SELECT periodo FROM cortes_denue WHERE id=%s AND estado=%s", (corte_id, estado_requerido))
         corte = cur.fetchone()
         if corte is None:
             raise ValueError('El corte no existe o no está publicado')
@@ -126,7 +127,7 @@ def resumen(seleccion, subsectores, X, labels):
         print(f'    Ejemplos: {ejemplo}')
 
 
-def guardar(corte_id, padre_id, cluster_padre, seleccion, subsectores, k, score, km, labels, min_size):
+def guardar(corte_id, padre_id, cluster_padre, seleccion, subsectores, k, score, km, labels, min_size, *, conn=None, estado_requerido='publicado'):
     bucket = os.getenv('S3_BUCKET', '').strip()
     if not bucket:
         raise RuntimeError('Falta S3_BUCKET en .env')
@@ -143,10 +144,10 @@ def guardar(corte_id, padre_id, cluster_padre, seleccion, subsectores, k, score,
     ruta_s3 = f's3://{bucket}/{ruta}'
     s3 = boto3.client('s3')
 
-    with db() as conn, conn.cursor() as cur:
+    with (db() if conn is None else nullcontext(conn)) as conn, conn.cursor() as cur:
         cur.execute('SELECT pg_advisory_xact_lock(%s, %s)', (974212, int(padre_id)))
         cur.execute('SELECT estado FROM cortes_denue WHERE id=%s', (corte_id,))
-        if cur.fetchone() != ('publicado',):
+        if cur.fetchone() != (estado_requerido,):
             raise ValueError('El corte ha dejado de estar publicado')
         cur.execute("""SELECT clave_municipio FROM clusters_municipales
                        WHERE modelo_id=%s AND numero_cluster=%s ORDER BY clave_municipio""",

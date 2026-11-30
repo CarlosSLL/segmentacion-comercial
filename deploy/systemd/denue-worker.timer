@@ -1,0 +1,10 @@
+[Unit]
+Description=Comprobación periódica de ediciones DENUE
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00
+Persistent=true
+Unit=denue-worker.service
+
+[Install]
+WantedBy=timers.target

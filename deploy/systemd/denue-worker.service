@@ -1,0 +1,15 @@
+[Unit]
+Description=Comprobación y actualización del DENUE de Puebla
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/segmentacion-puebla
+EnvironmentFile=/etc/default/denue-worker
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/ubuntu/segmentacion-puebla/venv/bin/python worker_denue.py
+TimeoutStartSec=24h
+Nice=5

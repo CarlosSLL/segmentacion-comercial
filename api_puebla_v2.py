@@ -17,10 +17,12 @@ import unicodedata
 import psycopg
 from psycopg.rows import dict_row
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
+from fastapi.responses import JSONResponse
 from botocore.exceptions import BotoCoreError, ClientError
 
 from ubicaciones_denue import leer_ubicaciones
+from denue_solicitud import solicitar
 
 load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
 
@@ -81,9 +83,13 @@ def validar_giros(giros: str):
 
 
 @app.get("/api/v1/estado")
-def estado():
+def estado(background_tasks: BackgroundTasks):
+    background_tasks.add_task(solicitar)
     with db() as conn, conn.cursor() as cur:
-        c = corte_publicado(cur)
+        try:
+            c = corte_publicado(cur)
+        except HTTPException as exc:
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, background=background_tasks)
         cur.execute("SELECT COUNT(*) AS total FROM establecimientos_corte WHERE corte_id = %s", (c["id"],))
         establecimientos = cur.fetchone()["total"]
         cur.execute("""SELECT COUNT(DISTINCT clave_municipio) AS total

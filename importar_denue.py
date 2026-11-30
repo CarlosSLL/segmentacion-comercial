@@ -161,7 +161,7 @@ def guardar_json(s3, prefijo, nombre, datos):
     return ruta
 
 
-def registrar_corte(con, periodo, ruta_base):
+def registrar_corte(con, periodo, ruta_base, *, url_fuente=BASE + "/BuscarAreaAct"):
     with con.transaction():
         with con.cursor() as cur:
             cur.execute(
@@ -179,7 +179,7 @@ def registrar_corte(con, periodo, ruta_base):
                 """INSERT INTO cortes_denue
                    (periodo, revision, url_fuente, ruta_s3, estado)
                    VALUES (%s,%s,%s,%s,'procesando') RETURNING id""",
-                (periodo, revision, BASE + "/BuscarAreaAct", f"s3://{BUCKET}/{ruta_base}/rev-{revision}"),
+                (periodo, revision, url_fuente, f"s3://{BUCKET}/{ruta_base}/rev-{revision}"),
             )
             cid = cur.fetchone()[0]
             cur.execute(
@@ -248,28 +248,32 @@ def importar_municipio(s, s3, con, corte_id, prefijo, municipio):
     return recibidos
 
 
+def preparar_indicadores(con, corte_id):
+    with con.cursor() as cur:
+        cur.execute(
+            """WITH cuenta AS (
+                   SELECT clave_municipio, codigo_scian, COUNT(*)::integer AS cantidad
+                   FROM establecimientos_corte WHERE corte_id=%s
+                   GROUP BY clave_municipio, codigo_scian
+               ), total AS (
+                   SELECT clave_municipio, SUM(cantidad) AS n
+                   FROM cuenta GROUP BY clave_municipio
+               )
+               INSERT INTO indicadores_municipales
+               (corte_id,clave_municipio,codigo_scian,cantidad,porcentaje)
+               SELECT %s, c.clave_municipio, c.codigo_scian, c.cantidad,
+                      ROUND((100.0*c.cantidad/t.n)::numeric, 4)
+               FROM cuenta c JOIN total t USING(clave_municipio)
+               ON CONFLICT(corte_id,clave_municipio,codigo_scian) DO UPDATE
+               SET cantidad=EXCLUDED.cantidad, porcentaje=EXCLUDED.porcentaje""",
+            (corte_id, corte_id),
+        )
+
+
 def publicar(con, corte_id):
-    # Publicar solamente tras validar los 217 municipios.
     with con.transaction():
+        preparar_indicadores(con, corte_id)
         with con.cursor() as cur:
-            cur.execute(
-                """WITH cuenta AS (
-                       SELECT clave_municipio, codigo_scian, COUNT(*)::integer AS cantidad
-                       FROM establecimientos_corte WHERE corte_id=%s
-                       GROUP BY clave_municipio, codigo_scian
-                   ), total AS (
-                       SELECT clave_municipio, SUM(cantidad) AS n
-                       FROM cuenta GROUP BY clave_municipio
-                   )
-                   INSERT INTO indicadores_municipales
-                   (corte_id,clave_municipio,codigo_scian,cantidad,porcentaje)
-                   SELECT %s, c.clave_municipio, c.codigo_scian, c.cantidad,
-                          ROUND((100.0*c.cantidad/t.n)::numeric, 4)
-                   FROM cuenta c JOIN total t USING(clave_municipio)
-                   ON CONFLICT(corte_id,clave_municipio,codigo_scian) DO UPDATE
-                   SET cantidad=EXCLUDED.cantidad, porcentaje=EXCLUDED.porcentaje""",
-                (corte_id, corte_id),
-            )
             cur.execute("UPDATE cortes_denue SET estado='publicado' WHERE id=%s", (corte_id,))
             cur.execute(
                 """UPDATE importaciones_log SET estado='completado', fecha_fin=NOW(),
@@ -279,10 +283,16 @@ def publicar(con, corte_id):
             )
 
 
-def marcar_error(con, corte_id, error):
+def marcar_error(con, corte_id, error, *, solo_procesando=False):
     with con.transaction():
         with con.cursor() as cur:
-            cur.execute("UPDATE cortes_denue SET estado='error' WHERE id=%s", (corte_id,))
+            cur.execute(
+                """UPDATE cortes_denue SET estado='error'
+                   WHERE id=%s AND (NOT %s OR estado='procesando')""",
+                (corte_id, solo_procesando),
+            )
+            if cur.rowcount != 1:
+                return
             cur.execute(
                 """UPDATE importaciones_log SET estado='error', fecha_fin=NOW(), mensaje=%s
                    WHERE corte_id=%s AND estado='iniciado'""",
