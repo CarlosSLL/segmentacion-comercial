@@ -20,6 +20,8 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from botocore.exceptions import BotoCoreError, ClientError
 
+from asistente_datos import recuperar
+from asistente_ia import crear_router
 from ubicaciones_denue import leer_ubicaciones
 
 load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
@@ -476,3 +478,27 @@ def sectores(corte_id: int | None = None):
         {'codigo': key, 'nombre': SECTORES.get(key, f'Sector {key}'), 'establecimientos': n}
         for key, n in sorted(acumulado.items(), key=lambda p: (-p[1], p[0]))
     ]}
+
+
+def participaciones_estatales(corte_id, codigos):
+    if not codigos:
+        return {}
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("""
+            WITH total AS (
+                SELECT SUM(cantidad) AS n FROM indicadores_municipales WHERE corte_id=%s
+            )
+            SELECT codigo_scian, ROUND(100.0 * SUM(cantidad) / NULLIF(MAX(total.n), 0), 4) AS porcentaje
+            FROM indicadores_municipales CROSS JOIN total
+            WHERE corte_id=%s AND codigo_scian=ANY(%s::varchar[])
+            GROUP BY codigo_scian
+        """, (corte_id, corte_id, codigos))
+        return {fila["codigo_scian"]: num(fila["porcentaje"]) for fila in cur.fetchall()
+                if fila["porcentaje"] is not None}
+
+
+app.include_router(crear_router(lambda consulta: recuperar(
+    consulta, perfil=perfil, comparar_giros=comparar_giros,
+    similares=similares, segmentacion=segmentacion,
+    participaciones_estatales=participaciones_estatales,
+)))
