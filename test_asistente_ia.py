@@ -5,8 +5,10 @@ import unittest
 from unittest.mock import Mock, patch
 
 import httpx
-import openai
+import httpx2
 from fastapi import FastAPI, HTTPException
+from google import genai
+from google.genai import errors
 
 import api_puebla_v2 as api
 import asistente_ia as ia
@@ -110,7 +112,7 @@ class EndpointsTest(unittest.TestCase):
         self.recuperar = Mock(return_value=self.contexto)
         self.app.include_router(ia.crear_router(self.recuperar))
         self.payload = {"tipo": "perfil", "municipio": "21114", "corte_id": 4}
-        env = patch.dict(os.environ, {"OPENAI_API_KEY": "clave-de-prueba", "OPENAI_MODEL": "modelo-prueba",
+        env = patch.dict(os.environ, {"GEMINI_API_KEY": "clave-de-prueba", "GEMINI_MODEL": "modelo-prueba",
                                      "IA_MAX_LLAMADAS_DIA": "10"})
         env.start()
         self.addCleanup(env.stop)
@@ -140,7 +142,7 @@ class EndpointsTest(unittest.TestCase):
         self.assertEqual(insuficiente.json()["datos_utilizados"], [])
 
     def test_no_devuelve_input_sensible_o_cuerpos_excesivos(self):
-        secretos = ["sk-123456789011", "privado@ejemplo.test"]
+        secretos = ["sk-123456789011", "AIza-ejemplo-secreto", "privado@ejemplo.test", "clave-de-prueba"]
         with patch.object(ia, "seleccionar") as proveedor:
             for secreto in secretos:
                 respuesta = pedir(self.app, "preguntar", json={**self.payload, "pregunta": secreto})
@@ -168,7 +170,7 @@ class EndpointsTest(unittest.TestCase):
         recuperar_perfil.assert_called_with("21114", 4, 6)
 
     def test_no_configurado_y_limites(self):
-        with patch.dict(os.environ, {"OPENAI_API_KEY": ""}):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
             self.assertEqual(pedir(self.app, "interpretar", json=self.payload).status_code, 503)
         with patch.dict(os.environ, {"IA_MAX_LLAMADAS_DIA": "1"}), patch.object(
             ia, "seleccionar", return_value=ia.Plan(suficiente=True, evidencia=["D1"], acciones=[]),
@@ -184,30 +186,37 @@ class EndpointsTest(unittest.TestCase):
             self.assertEqual(respuesta.status_code, 429)
             proveedor.assert_called_once()
 
-    def test_proveedor_usa_responses_api_y_nunca_reenvia_sus_errores(self):
-        req = httpx.Request("POST", "https://api.openai.com/v1/responses")
-        estado = httpx.Response(429, request=req)
-        errores = [
-            (openai.RateLimitError("clave-de-prueba", response=estado, body={}), 429),
-            (openai.APIConnectionError(request=req, message="clave-de-prueba"), 503),
-            (openai.AuthenticationError("clave-de-prueba", response=estado, body={}), 503),
-            (openai.APITimeoutError(request=req), 504),
+    def test_proveedor_usa_gemini_y_nunca_reenvia_sus_errores(self):
+        fallos = [
+            (errors.ClientError(429, {"error": {"message": "clave-de-prueba"}}), 429),
+            (httpx2.ConnectError("clave-de-prueba"), 503),
+            (errors.ClientError(400, {"error": {"message": "clave-de-prueba"}}), 503),
+            (httpx2.ReadTimeout("clave-de-prueba"), 504),
         ]
-        with patch.object(openai, "OpenAI") as sdk:
-            parse = sdk.return_value.__enter__.return_value.responses.parse
-            parse.return_value.output_parsed = ia.Plan(suficiente=True, evidencia=["D1"], acciones=[])
+        with patch.object(genai, "Client") as sdk:
+            generar = sdk.return_value.__enter__.return_value.models.generate_content
+            generar.return_value.text = '{"suficiente":true,"evidencia":["D1"],"acciones":[]}'
             respuesta = pedir(self.app, "interpretar", json=self.payload)
             self.assertEqual(respuesta.status_code, 200)
             self.assertNotIn("clave-de-prueba", respuesta.text)
-            sdk.assert_called_once_with(api_key="clave-de-prueba", base_url="https://api.openai.com/v1",
-                                        timeout=20, max_retries=0)
-            args = parse.call_args.kwargs
-            self.assertFalse(args["store"])
-            self.assertEqual(args["max_output_tokens"], 600)
-            self.assertNotIn("clave-de-prueba", args["input"])
-            self.assertEqual(json.loads(args["input"])["corte_id"], 4)
-            for error, codigo in errores:
-                parse.side_effect = error
+            opciones = sdk.call_args.kwargs
+            self.assertEqual(opciones["api_key"], "clave-de-prueba")
+            self.assertFalse(opciones["vertexai"])
+            self.assertEqual(opciones["http_options"].timeout, 20000)
+            self.assertEqual(opciones["http_options"].retry_options.attempts, 1)
+            args = generar.call_args.kwargs
+            self.assertEqual(args["model"], "modelo-prueba")
+            self.assertEqual(args["config"].response_mime_type, "application/json")
+            self.assertEqual(args["config"].max_output_tokens, 1024)
+            self.assertEqual(args["config"].response_json_schema, ia.Plan.model_json_schema())
+            self.assertNotIn("clave-de-prueba", args["contents"])
+            self.assertEqual(json.loads(args["contents"])["corte_id"], 4)
+            generar.return_value.text = '{"suficiente":true,"evidencia":["D1"],"acciones":[],"inventado":1}'
+            self.assertEqual(pedir(self.app, "preguntar", json={
+                **self.payload, "pregunta": "¿Qué actividad predomina?",
+            }).status_code, 502)
+            for error, codigo in fallos:
+                generar.side_effect = error
                 respuesta = pedir(self.app, "preguntar", json={**self.payload, "pregunta": "¿Qué actividad predomina?"})
                 self.assertEqual(respuesta.status_code, codigo)
                 self.assertNotIn("clave-de-prueba", respuesta.text)

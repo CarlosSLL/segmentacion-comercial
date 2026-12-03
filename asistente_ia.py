@@ -84,7 +84,7 @@ class Pregunta(Consulta):
 
     @model_validator(mode="after")
     def evitar_contacto(self):
-        if re.search(r"(?i)https?://|\bsk-[\w-]{8,}|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\d[ ()+.-]*){10}", self.pregunta):
+        if re.search(r"(?i)https?://|\b(?:sk-|AIza)[\w-]{8,}|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\d[ ()+.-]*){10}", self.pregunta):
             raise ValueError("Escribe la pregunta sin datos de contacto, enlaces ni secretos.")
         return self
 
@@ -183,26 +183,36 @@ class Controles:
 
 def seleccionar(modelo, api_key, entrada):
     try:
-        import openai
+        import httpx2
+        from google import genai
+        from google.genai import errors, types
     except ImportError:
         raise HTTPException(503, "El SDK del asistente no está instalado.") from None
     try:
-        with openai.OpenAI(api_key=api_key, base_url="https://api.openai.com/v1", timeout=20, max_retries=0) as cliente:
-            respuesta = cliente.responses.parse(
-                model=modelo, instructions=INSTRUCCIONES, input=entrada,
-                text_format=Plan, max_output_tokens=600, store=False,
+        opciones = types.HttpOptions(timeout=20000, retry_options=types.HttpRetryOptions(attempts=1))
+        with genai.Client(api_key=api_key, vertexai=False, http_options=opciones) as cliente:
+            respuesta = cliente.models.generate_content(
+                model=modelo, contents=entrada,
+                config=types.GenerateContentConfig(
+                    system_instruction=INSTRUCCIONES,
+                    response_mime_type="application/json",
+                    response_json_schema=Plan.model_json_schema(),
+                    max_output_tokens=1024,
+                ),
             )
-        return respuesta.output_parsed
-    except openai.RateLimitError:
-        raise HTTPException(429, "El proveedor de IA alcanzó su cuota o límite de peticiones.") from None
-    except (openai.AuthenticationError, openai.PermissionDeniedError, openai.NotFoundError):
-        raise HTTPException(503, "El proveedor de IA requiere revisar las credenciales o el modelo configurado.") from None
-    except openai.APITimeoutError:
+        return Plan.model_validate_json(respuesta.text or "")
+    except errors.APIError as exc:
+        if exc.code == 429:
+            raise HTTPException(429, "Gemini alcanzó su cuota o límite de peticiones.") from None
+        if exc.code in {400, 401, 403, 404}:
+            raise HTTPException(503, "Gemini requiere revisar la clave o el modelo configurado.") from None
+        if exc.code in {408, 504}:
+            raise HTTPException(504, "Gemini tardó demasiado en responder.") from None
+        raise HTTPException(502, "Gemini devolvió una respuesta no disponible.") from None
+    except httpx2.TimeoutException:
         raise HTTPException(504, "El proveedor de IA tardó demasiado en responder.") from None
-    except openai.APIConnectionError:
+    except httpx2.TransportError:
         raise HTTPException(503, "No se pudo conectar con el proveedor de IA.") from None
-    except openai.OpenAIError:
-        raise HTTPException(502, "El proveedor de IA devolvió una respuesta no disponible.") from None
     except ValueError:
         raise HTTPException(502, "El proveedor de IA devolvió datos inválidos.") from None
 
@@ -234,9 +244,11 @@ def crear_router(recuperar):
     controles = Controles()
 
     def analizar(consulta, cliente, pregunta=None):
-        api_key, modelo = (os.getenv(nombre, "").strip() for nombre in ("OPENAI_API_KEY", "OPENAI_MODEL"))
+        api_key, modelo = (os.getenv(nombre, "").strip() for nombre in ("GEMINI_API_KEY", "GEMINI_MODEL"))
         if not api_key or not modelo:
             raise HTTPException(503, "El asistente IA no está configurado en el servidor.")
+        if pregunta and api_key in pregunta:
+            raise HTTPException(422, "Elimina las credenciales de la pregunta.")
         controles.admitir(cliente)
         try:
             limite = int(os.getenv("IA_MAX_LLAMADAS_DIA", "100"))
