@@ -11,6 +11,20 @@ export async function apiGet(path, params = {}, signal) {
     headers: { Accept: 'application/json' },
     signal,
   })
+  return jsonResponse(response)
+}
+
+export async function apiPost(path, data, signal) {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+    signal,
+  })
+  return jsonResponse(response)
+}
+
+async function jsonResponse(response) {
   if (!response.ok) {
     let detail = `Error HTTP ${response.status}`
     try {
