@@ -95,3 +95,12 @@ journalctl -u denue-worker.service -f
 ```
 
 La publicación, los indicadores y los dos modelos nuevos se confirman en una sola transacción PostgreSQL tras verificar la cobertura de 217 municipios y subir los artefactos S3. Una falla después de una subida puede dejar un objeto S3 sin referencia. Los establecimientos de una revisión fallida se conservan asociados a esa revisión para diagnóstico.
+
+
+## Verificación de la integración con main
+
+La rama integra main en 028a90b, que incluye Gemini y las mejoras de Municipios similares. React, el código del asistente y el esquema SQL coinciden con esa revisión. Los 14 contratos OpenAPI coinciden con main. En FastAPI, la prueba ASGI confirma que la respuesta de estado se envía antes de crear la señal local, incluso cuando todavía no hay corte publicado. Los demás GET no solicitan la comprobación.
+
+Pasaron 35 pruebas de Python, 3 pruebas de JavaScript para Municipios similares y la compilación de React. Las pruebas del worker usan servicios simulados: prueban que una edición oficial anterior o igual no activa la carga y que una posterior puede iniciar la simulación. No se ejecutó una importación real ni se modificó EC2.
+
+Al actualizar manualmente el proyecto después de revisar y fusionar, trae main con git pull --ff-only origin main, instala también requirements-ia.txt si el servidor aún no tiene Gemini, recompila React y publica el dist mediante el procedimiento habitual. Sigue la instalación de esta guía para preparar systemd y ejecuta primero --verificar con la cuenta del servicio. Habilita el timer y la activación por visita cuando hayas comprobado la referencia y quieras permitir importaciones reales.

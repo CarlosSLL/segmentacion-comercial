@@ -21,6 +21,8 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 from botocore.exceptions import BotoCoreError, ClientError
 
+from asistente_datos import recuperar
+from asistente_ia import crear_router
 from ubicaciones_denue import leer_ubicaciones
 from denue_solicitud import solicitar
 
@@ -255,6 +257,21 @@ def similares(clave: str, giro: str, corte_id: int | None = None,
             if nivel_aplicado != 'detallado':
                 nota_nivel = 'Este grupo todavía no tiene un submodelo entrenado; se usa el grupo general.'
 
+        cur.execute("""
+            SELECT m.nombre,
+                   COALESCE(SUM(i.cantidad) FILTER (WHERE i.codigo_scian=%s),0) AS cantidad,
+                   COALESCE(ROUND(
+                       100.0 * SUM(i.cantidad) FILTER (WHERE i.codigo_scian=%s)
+                       / NULLIF(SUM(i.cantidad),0), 4
+                   ),0) AS porcentaje
+            FROM municipios m
+            LEFT JOIN indicadores_municipales i ON i.clave_municipio=m.clave AND i.corte_id=%s
+            WHERE m.clave=%s
+            GROUP BY m.nombre
+        """, (giro, giro, corte["id"], clave))
+        referencia = cur.fetchone()
+        referencia["porcentaje"] = num(referencia["porcentaje"])
+
         if nivel_aplicado == 'detallado':
             cur.execute("""
                 SELECT m.clave, m.nombre AS municipio,
@@ -292,6 +309,7 @@ def similares(clave: str, giro: str, corte_id: int | None = None,
             'subgrupo': subgrupo, 'submodelo_id': submodelo_id,
             'nivel_solicitado': nivel, 'nivel_aplicado': nivel_aplicado,
             'nota_nivel': nota_nivel, 'municipio_referencia': clave,
+            'referencia': referencia,
             'giro': giro, 'hay_competidores': hay,
             'mensaje': None if hay else 'Los demás municipios del grupo no registran establecimientos de este giro',
             'municipios': datos,
@@ -482,3 +500,27 @@ def sectores(corte_id: int | None = None):
         {'codigo': key, 'nombre': SECTORES.get(key, f'Sector {key}'), 'establecimientos': n}
         for key, n in sorted(acumulado.items(), key=lambda p: (-p[1], p[0]))
     ]}
+
+
+def participaciones_estatales(corte_id, codigos):
+    if not codigos:
+        return {}
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("""
+            WITH total AS (
+                SELECT SUM(cantidad) AS n FROM indicadores_municipales WHERE corte_id=%s
+            )
+            SELECT codigo_scian, ROUND(100.0 * SUM(cantidad) / NULLIF(MAX(total.n), 0), 4) AS porcentaje
+            FROM indicadores_municipales CROSS JOIN total
+            WHERE corte_id=%s AND codigo_scian=ANY(%s::varchar[])
+            GROUP BY codigo_scian
+        """, (corte_id, corte_id, codigos))
+        return {fila["codigo_scian"]: num(fila["porcentaje"]) for fila in cur.fetchall()
+                if fila["porcentaje"] is not None}
+
+
+app.include_router(crear_router(lambda consulta: recuperar(
+    consulta, perfil=perfil, comparar_giros=comparar_giros,
+    similares=similares, segmentacion=segmentacion,
+    participaciones_estatales=participaciones_estatales,
+)))

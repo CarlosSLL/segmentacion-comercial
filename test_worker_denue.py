@@ -1,5 +1,6 @@
-import io
+import asyncio
 import gzip
+import io
 import json
 import os
 import sys
@@ -17,6 +18,7 @@ from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 import denue_solicitud
 import denue_bloqueo
 import worker_denue as worker
+import api_puebla_v2 as api
 
 
 def portada(texto):
@@ -72,6 +74,14 @@ class WorkerDenueTest(unittest.TestCase):
         extraer.assert_not_called()
         worker.boto3.client.assert_not_called()
         self.sesion.get.assert_called_once()
+        self.assertNotIn("corte_id", self.resultado)
+
+    def test_edicion_anterior_a_referencia_configurada_no_importa(self):
+        self.respuesta_inegi("DENUE 05/2026")
+        with patch.dict(os.environ, {"DENUE_EDICION_BASE": "2026-11"}), patch.object(worker, "extraer_municipio") as extraer:
+            self.assertEqual(worker.actualizar(self.con, self.sesion, self.resultado), "sin_novedad")
+        extraer.assert_not_called()
+        worker.boto3.client.assert_not_called()
         self.assertNotIn("corte_id", self.resultado)
 
     def test_portada_sin_edicion_falla_sin_descargar_establecimientos(self):
@@ -319,6 +329,39 @@ class WorkerDenueTest(unittest.TestCase):
             (Path(carpeta) / "ultima-comprobacion").touch()
             denue_solicitud.solicitar()
             self.assertFalse(pendiente.exists())
+
+
+class FastAPISenalTest(unittest.TestCase):
+    def test_estado_envia_el_cuerpo_antes_de_solicitar_y_otros_get_no_solicitan(self):
+        async def consultar(ruta, eventos):
+            async def recibir():
+                return {"type": "http.request", "body": b"", "more_body": False}
+
+            async def enviar(mensaje):
+                eventos.append(mensaje)
+
+            await api.app({
+                "type": "http", "http_version": "1.1", "scheme": "http",
+                "method": "GET", "path": ruta, "raw_path": ruta.encode(),
+                "root_path": "", "query_string": b"", "headers": [],
+                "client": ("127.0.0.1", 1234), "server": ("localhost", 80),
+            }, recibir, enviar)
+
+        with patch.object(api, "db") as db:
+            cur = db.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+            cur.fetchall.return_value = [{"clave": "21114", "nombre": "Puebla"}]
+            for corte, codigo in [({"id": 4}, 200), (None, 404)]:
+                cur.fetchone.side_effect = [corte, {"total": 3}, {"total": 2}, {"total": 1}, None]
+                eventos = []
+                with patch.object(api, "solicitar", side_effect=lambda: eventos.append({"type": "senal"})) as senal:
+                    asyncio.run(consultar("/api/v1/estado", eventos))
+                    self.assertEqual([e["type"] for e in eventos], ["http.response.start", "http.response.body", "senal"])
+                    self.assertEqual(eventos[0]["status"], codigo)
+                    senal.assert_called_once_with()
+                    if codigo == 200:
+                        self.assertEqual(json.loads(eventos[1]["body"])["establecimientos"], 3)
+                    asyncio.run(consultar("/api/v1/municipios", []))
+                    senal.assert_called_once_with()
 
 
 if __name__ == "__main__":

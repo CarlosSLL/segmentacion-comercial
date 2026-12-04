@@ -5,7 +5,9 @@ import {
   MapPinned, Menu, RefreshCw, Search, ShieldCheck, Warehouse, X,
 } from 'lucide-react'
 import { apiGet, number, pct } from './api.js'
+import { filtrarSimilares } from './similares.js'
 import EstablishmentsMap from './components/EstablishmentsMap.jsx'
+import AsistenteIA from './components/AsistenteIA.jsx'
 import ActivityPicker from './components/ActivityPicker.jsx'
 import {
   Loading, ErrorMessage, Empty, Heading, Panel, Statistic, Field,
@@ -102,6 +104,8 @@ function ProfilePage({ municipalities, cuts }) {
       <div className="inline-metrics"><div><span>Municipio</span><strong>{data.municipio?.nombre}</strong></div><div><span>Establecimientos</span><strong>{number(data.total_establecimientos)}</strong></div><div><span>Periodo consultado</span><strong>{data.corte?.periodo}</strong></div></div>
       <MunicipalMap key={data.municipio.clave + ":" + data.corte.id} clave={data.municipio.clave} corte={data.corte.id}/>
       <div className="two-column profile-columns"><Panel title="Actividades predominantes" subtitle="Cantidad de establecimientos registrados"><ProfileBars activities={data.actividades || []} limit={10}/></Panel><Panel title="Detalle por clase SCIAN" subtitle="Ordenado por número de establecimientos"><div className="table-scroll"><table className="data-table"><thead><tr><th>Clase / actividad</th><th className="numeric">Cantidad</th><th className="numeric">%</th></tr></thead><tbody>{(data.actividades || []).map(a => <tr key={a.codigo_scian}><td><span className="table-code">{a.codigo_scian}</span><br/>{a.descripcion}</td><td className="numeric bold-number">{number(a.cantidad)}</td><td className="numeric">{pct(a.porcentaje)}</td></tr>)}</tbody></table></div></Panel></div>
+      <AsistenteIA key={data.municipio.clave} municipalities={municipalities}
+        filtros={{ tipo: 'perfil', municipio: data.municipio.clave, corte_id: data.corte.id, limite: Number(limit) }}/>
     </>}
   </>
 }
@@ -139,6 +143,8 @@ function ComparePage({ cuts }) {
     <Heading eyebrow="RF-04 · RF-05" title="Nichos y competencia" description="Busca uno o varios giros por nombre y compara su presencia en los 217 municipios."/>
     <Panel title="Configura tu análisis" subtitle="Busca por nombre y agrega varios giros; no necesitas memorizar códigos SCIAN"><form onSubmit={submit} className="filters-form"><div className="filter-grid two"><ActivityPicker label="Actividades o giros económicos" value={selected} onChange={setSelected} multiple/><Field label="Corte disponible"><CutSelect cuts={cuts} value={cut} onChange={setCut}/></Field></div><div className="form-bottom"><div className="examples"><span>Buscar también:</span>{EXAMPLES.map(x => <button type="button" className="chip" key={x.code} onClick={() => setSelected(old => [...new Set([...old, x.code])])}>{x.label}</button>)}</div><button className="primary-button" type="submit"><Search size={17}/> Analizar municipios</button></div>{validation && <div className="form-error">{validation}</div>}</form></Panel>
     <Panel title="Resultados del análisis" subtitle={q.data ? `${number(q.data.municipios?.length)} municipios · ${q.data.giros?.length} giros · ${q.data.corte?.periodo}` : 'Ordenados según los giros seleccionados'} action={<ExportCSV rows={rows} filename="nichos-y-competencia-puebla.csv"/>}>{q.loading ? <Loading/> : q.error ? <ErrorMessage message={q.error} onRetry={q.retry}/> : <><div className="results-order"><Field label="Ordenar resultados"><select value={orden} onChange={e => setOrden(e.target.value)}><option value="cantidad">Cantidad de mayor a menor</option><option value="porcentaje">Porcentaje municipal de mayor a menor</option></select></Field></div><ResultsTable rows={rows} limit={15}/></>}</Panel>
+    {!q.loading && !q.error && q.data && <AsistenteIA
+      filtros={{ tipo: 'nichos', giros: q.data.giros, orden, corte_id: q.data.corte.id }}/>}
     <p className="footnote">Los establecimientos registrados indican concentración, no necesariamente demanda o rentabilidad.</p>
   </>
 }
@@ -150,13 +156,68 @@ function SimilarPage({ municipalities, cuts }) {
   const [cut, setCut] = useState('')
   const [params, setParams] = useState({ municipio: '21154', giro: '461110', nivel: 'detallado' })
   const [validation, setValidation] = useState('')
-  const q = useQuery(params.municipio ? `/api/v1/municipios/${params.municipio}/similares` : '', { giro: params.giro, nivel: params.nivel, ...(params.cut && { corte_id: params.cut }) })
-  const sourceName = municipalities.find(x => x.clave === params.municipio)?.nombre || params.municipio
+  const [filtro, setFiltro] = useState('con_actividad')
+  const [orden, setOrden] = useState('cantidad')
   function submit(e) { e.preventDefault(); if (!municipio || !giro) { setValidation('Selecciona un municipio y una actividad económica.'); return }; setValidation(''); setParams({ municipio, giro, nivel, cut }) }
   return <>
     <Heading eyebrow="RF-09 · Municipios similares" title="Encuentra mercados parecidos" description="Usa el grupo general o los subgrupos detallados para encontrar municipios con una composición económica semejante, y priorízalos por giro."/>
-    <Panel title="Configura la comparación" subtitle="El filtro detallado limita la búsqueda a municipios de un mismo subgrupo"><form onSubmit={submit} className="filters-form"><div className="filter-grid two"><Field label="Municipio de referencia"><MunicipalitySelect municipalities={municipalities} value={municipio} onChange={setMunicipio}/></Field><ActivityPicker label="Actividad económica" value={giro} onChange={setGiro}/><Field label="Nivel de similitud"><select value={nivel} onChange={e => setNivel(e.target.value)}><option value="detallado">Detallado (subgrupo, si existe)</option><option value="general">General (grupo K-Means)</option></select></Field><Field label="Corte disponible"><CutSelect cuts={cuts} value={cut} onChange={setCut}/></Field></div><div className="form-bottom"><span className="filter-note">Los municipios se ordenan por establecimientos del giro.</span><button className="primary-button" type="submit"><Search size={17}/> Buscar similares</button></div>{validation && <div className="form-error">{validation}</div>}</form></Panel>
-    {q.loading ? <Loading/> : q.error ? <ErrorMessage message={q.error} onRetry={q.retry}/> : q.data && <><div className="inline-metrics"><div><span>Municipio de referencia</span><strong>{sourceName}</strong></div><div><span>Grupo general</span><strong>Grupo {q.data.grupo}</strong></div><div><span>Nivel aplicado</span><strong>{q.data.nivel_aplicado === 'detallado' ? `Subgrupo ${q.data.grupo}.${q.data.subgrupo}` : 'General'}</strong></div><div><span>Municipios comparables</span><strong>{number(q.data.municipios?.length)}</strong></div></div>{q.data.nota_nivel && <div className="notice warning"><CircleHelp size={18}/>{q.data.nota_nivel}</div>}<Panel title="Municipios del mismo grupo" subtitle={`Excluye ${sourceName} · mayor a menor cantidad de establecimientos`} action={<ExportCSV rows={q.data.municipios} filename="municipios-similares.csv"/>}>{!q.data.hay_competidores ? <Empty title="Sin establecimientos de este giro" description={q.data.mensaje || 'Los demás municipios no registran establecimientos del giro.'}/> : <ResultsTable rows={q.data.municipios || []} limit={15}/>}</Panel></>}
+    <Panel title="Configura la comparación" subtitle="El filtro detallado limita la búsqueda a municipios de un mismo subgrupo"><form onSubmit={submit} className="filters-form"><div className="filter-grid two"><Field label="Municipio de referencia"><MunicipalitySelect municipalities={municipalities} value={municipio} onChange={setMunicipio}/></Field><ActivityPicker label="Actividad económica" value={giro} onChange={setGiro}/><Field label="Nivel de similitud"><select value={nivel} onChange={e => setNivel(e.target.value)}><option value="detallado">Detallado (subgrupo, si existe)</option><option value="general">General (grupo K-Means)</option></select></Field><Field label="Corte disponible"><CutSelect cuts={cuts} value={cut} onChange={setCut}/></Field></div><div className="form-bottom"><span className="filter-note">Puedes filtrar y ordenar los municipios en los resultados.</span><button className="primary-button" type="submit"><Search size={17}/> Buscar similares</button></div>{validation && <div className="form-error">{validation}</div>}</form></Panel>
+    <SimilarResults key={JSON.stringify(params)} params={params} municipalities={municipalities}
+      filtro={filtro} setFiltro={setFiltro} orden={orden} setOrden={setOrden}/>
+  </>
+}
+
+const FORMATO_PORCENTAJE_SIMILARES = new Intl.NumberFormat('es-MX', {
+  minimumFractionDigits: 2, maximumFractionDigits: 2,
+})
+
+function SimilarResults({ params, municipalities, filtro, setFiltro, orden, setOrden }) {
+  const q = useQuery('/api/v1/municipios/' + params.municipio + '/similares', {
+    giro: params.giro, nivel: params.nivel, ...(params.cut && { corte_id: params.cut }),
+  })
+  const data = q.data
+  const rows = React.useMemo(() => filtrarSimilares(data?.municipios ?? [], filtro, orden), [data, filtro, orden])
+  if (q.loading) return <Loading/>
+  if (q.error) return <ErrorMessage message={q.error} onRetry={q.retry}/>
+  if (!data) return null
+
+  const referencia = data.referencia
+  const sourceName = referencia?.nombre ?? municipalities.find(x => x.clave === params.municipio)?.nombre ?? params.municipio
+  const nivelAplicado = data.nivel_aplicado === 'detallado' ? 'Subgrupo ' + data.grupo + '.' + data.subgrupo : 'General'
+  const descripcionVacia = {
+    con_actividad: 'Los municipios comparables no registran establecimientos de este giro.',
+    todos: 'El grupo o subgrupo no contiene otros municipios.',
+    sin_actividad: 'Todos los municipios comparables registran establecimientos de este giro.',
+  }
+  return <>
+    <div className="inline-metrics similar-metrics">
+      <div><span>Municipio de referencia</span><strong>{sourceName}</strong></div>
+      <div><span>Grupo general</span><strong>Grupo {data.grupo}</strong></div>
+      <div><span>Nivel aplicado</span><strong>{nivelAplicado}</strong></div>
+      <div><span>Establecimientos del giro</span><strong>{referencia ? number(referencia.cantidad) : '—'}</strong></div>
+      <div><span>Porcentaje municipal del giro</span><strong>{referencia ? FORMATO_PORCENTAJE_SIMILARES.format(referencia.porcentaje) + '%' : '—'}</strong></div>
+      <div aria-live="polite"><span>Municipios del mismo grupo</span><strong>{number(data.municipios.length)}</strong>
+        <span className="similar-filtered-label">Municipios que cumplen el filtro</span><strong>{number(rows.length)}</strong></div>
+    </div>
+    {data.nota_nivel && <div className="notice warning"><CircleHelp size={18}/>{data.nota_nivel}</div>}
+    <Panel title="Municipios del mismo grupo" subtitle={'Excluye a ' + sourceName}
+      action={<ExportCSV rows={rows} filename="municipios-similares.csv"/>}>
+      <div className="filter-grid two similar-result-filters">
+        <Field label="Filtrar municipios comparables"><select value={filtro} onChange={e => setFiltro(e.target.value)}>
+          <option value="con_actividad">Solo municipios con actividad registrada</option>
+          <option value="todos">Todos los municipios comparables</option>
+          <option value="sin_actividad">Solo municipios sin actividad registrada</option>
+        </select></Field>
+        <Field label="Ordenar resultados"><select value={orden} onChange={e => setOrden(e.target.value)}>
+          <option value="cantidad">Cantidad de mayor a menor</option>
+          <option value="porcentaje">Porcentaje municipal de mayor a menor</option>
+        </select></Field>
+      </div>
+      {rows.length ? <ResultsTable rows={rows} limit={15}/> : <Empty title="Sin resultados para el filtro"
+        description={descripcionVacia[data.municipios.length ? filtro : 'todos']}/>}
+    </Panel>
+    <AsistenteIA filtros={{ tipo: 'similares', municipio: data.municipio_referencia, giros: [data.giro],
+      nivel: data.nivel_solicitado, corte_id: data.corte.id, filtro_actividad: filtro, orden }}/>
   </>
 }
 
@@ -187,6 +248,8 @@ function SegmentPage({ cuts }) {
         {!filtered.length && <Empty title="Sin municipios para ese filtro" description="Prueba con otro nombre o subgrupo."/>}
         {!active.subgrupos.length && <div className="notice warning"><CircleHelp size={18}/> Este grupo todavía no tiene una subdivisión detallada. Se conserva su clasificación general.</div>}
       </Panel>}
+      {q.data && active && <AsistenteIA filtros={{ tipo: 'kmeans', corte_id: q.data.corte.id,
+        grupo: active.grupo, ...(subgroup !== 'todos' && { subgrupo: Number(subgroup) }) }}/>}
       <p className="footnote">Los grupos indican semejanza de proporciones económicas, no proximidad geográfica ni rentabilidad de negocios.</p>
     </>}
   </>
