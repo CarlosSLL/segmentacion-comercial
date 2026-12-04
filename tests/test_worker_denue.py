@@ -159,6 +159,33 @@ class WorkerDenueTest(unittest.TestCase):
         self.cur.execute.assert_called_once()
         self.assertIs(self.con.transaction.return_value.__exit__.call_args.args[0], ValueError)
 
+    def test_error_al_guardar_submodelo_revierte_sin_actualizar_estado(self):
+        self.cur.fetchone.side_effect = [(217, 217)]
+        error = psycopg.OperationalError("fallo simulado de persistencia")
+        with (
+            patch.object(worker.denue, "preparar_indicadores"),
+            patch.object(worker.general, "cargar_y_validar", return_value=([], [], [], "CAP")),
+            patch.object(worker.general, "evaluar", return_value=(2, 0.5, None, [])),
+            patch.object(worker.general, "guardar") as guardar_general,
+            patch.object(worker.detalle, "cargar", return_value=(1, 0, [], [], [])),
+            patch.object(worker.detalle, "evaluar", return_value=((2, 0.4, None, [], True, []), 5)),
+            patch.object(worker.detalle, "guardar", side_effect=error) as guardar_detalle,
+        ):
+            with self.assertRaises(psycopg.OperationalError):
+                worker.entrenar_y_publicar(self.con, 10, "2026-05", 217)
+        guardar_general.assert_called_once()
+        guardar_detalle.assert_called_once()
+        self.assertIs(guardar_detalle.call_args.kwargs["conn"], self.con)
+        self.cur.execute.assert_called_once()
+        self.assertIn("SELECT COUNT", self.cur.execute.call_args.args[0])
+        self.assertIs(self.con.transaction.return_value.__exit__.call_args.args[1], error)
+
+    def test_catalogo_rechaza_217_filas_con_un_municipio_repetido(self):
+        repetidos = [*self.municipios[:-1], self.municipios[0]]
+        self.cur.fetchall.side_effect = [[(clave,) for clave in repetidos], []]
+        with self.assertRaisesRegex(ValueError, "217 municipios distintos"):
+            worker.catalogos(self.con)
+
     def test_cobertura_incompleta_no_genera_indicadores_ni_modelos(self):
         """Verifica cobertura incompleta no genera indicadores ni modelos."""
         self.cur.fetchone.side_effect = [(217, 216)]
@@ -358,6 +385,21 @@ class WorkerDenueTest(unittest.TestCase):
 
 class FastAPISenalTest(unittest.TestCase):
     """Agrupa las comprobaciones automatizadas de este módulo."""
+    def test_estado_crea_la_senal_real_solo_al_ejecutar_la_tarea_pendiente(self):
+        with tempfile.TemporaryDirectory() as carpeta, patch.dict(os.environ, {
+            "DENUE_DIRECTORIO_ESTADO": carpeta, "DENUE_INTERVALO_SEGUNDOS": "120",
+        }), patch.object(api, "db") as db:
+            cur = db.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+            cur.fetchone.side_effect = [{"id": 4}, {"total": 3}, {"total": 2}, {"total": 1}, None]
+            tareas = api.BackgroundTasks()
+            respuesta = api.estado(tareas)
+            pendiente = Path(carpeta) / "pendiente"
+            self.assertEqual(respuesta["corte"]["id"], 4)
+            self.assertFalse(pendiente.exists())
+            asyncio.run(tareas())
+            self.assertTrue(pendiente.is_file())
+            self.assertFalse((Path(carpeta) / "estado.json").exists())
+
     def test_estado_envia_el_cuerpo_antes_de_solicitar_y_otros_get_no_solicitan(self):
         """Comprueba el orden de los mensajes ASGI y que otros GET no activan la señal."""
         async def consultar(ruta, eventos):
