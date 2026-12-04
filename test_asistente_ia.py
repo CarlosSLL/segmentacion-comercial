@@ -225,6 +225,7 @@ class EndpointsTest(unittest.TestCase):
         consultas = {
             "estado": [], "cortes": [], "municipios": [],
             "municipios/{clave}/perfil": ["clave", "corte_id", "limite"],
+            "municipios/{clave}/especializaciones": ["clave", "corte_id"],
             "municipios/{clave}/ubicaciones": ["clave", "corte_id", "limite"],
             "nichos": ["giros", "corte_id", "orden"], "competencia": ["giros", "corte_id", "orden"],
             "municipios/{clave}/similares": ["clave", "giro", "corte_id", "nivel"],
