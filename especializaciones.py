@@ -1,5 +1,7 @@
 """Cociente de localización por subsector SCIAN para un corte DENUE."""
 
+# Define la consulta de solo lectura del cociente de localización y carga las etiquetas SCIAN 2023 locales. FastAPI y la CLI comparten el cálculo.
+
 import json
 from pathlib import Path
 

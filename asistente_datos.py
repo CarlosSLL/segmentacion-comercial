@@ -1,11 +1,14 @@
 """Convierte resultados de lectura existentes en evidencia comprobable para el asistente."""
 
+# Convierte agregados de la API en hechos identificados para Gemini. Recibe funciones de consulta controladas y devuelve Contexto; no accede directamente a la base.
+
 from dataclasses import dataclass, field
 
 from fastapi import HTTPException
 from pydantic import BaseModel
 
 
+# Representa un indicador autorizado, su valor, su ID y la frase que puede mostrarse al usuario.
 class Dato(BaseModel):
     id: str
     indicador: str
@@ -13,6 +16,7 @@ class Dato(BaseModel):
     observacion: str
 
 
+# Agrupa evidencias y limitaciones de un corte DENUE identificado.
 @dataclass
 class Contexto:
     corte_id: int
@@ -21,11 +25,13 @@ class Contexto:
     limitaciones: list[str] = field(default_factory=list)
 
     def agregar(self, indicador, valor, observacion):
+        """Añade una evidencia a la lista y asigna un ID secuencial dentro del contexto."""
         self.datos.append(Dato(id=f"D{len(self.datos) + 1}", indicador=indicador,
                                valor=valor, observacion=observacion))
 
 
 def perfil_en(contexto, perfil, referencias):
+    """Transforma totales, cuotas y brechas estatales del perfil en hechos identificados."""
     nombre = perfil["municipio"]["nombre"][:100]
     total = perfil["total_establecimientos"]
     contexto.agregar(f"Unidades registradas en {nombre}", total,
@@ -46,6 +52,7 @@ def perfil_en(contexto, perfil, referencias):
 
 
 def filas_giros(contexto, filas):
+    """Convierte cantidades y porcentajes municipales en afirmaciones verificables."""
     for fila in filas:
         nombre = fila["municipio"][:100]
         cantidad, porcentaje = fila["cantidad"], fila["porcentaje"]
@@ -56,6 +63,7 @@ def filas_giros(contexto, filas):
 
 
 def kmeans_en(contexto, datos, consulta):
+    """Prioriza el grupo o subgrupo solicitado y describe sectores representativos; devuelve 404 si la selección no existe."""
     grupos = datos["grupos"]
     if consulta.grupo is not None:
         seleccion = next((g for g in grupos if g["grupo"] == consulta.grupo), None)
@@ -86,6 +94,7 @@ def kmeans_en(contexto, datos, consulta):
 
 
 def recuperar(consulta, *, perfil, comparar_giros, similares, segmentacion, participaciones_estatales):
+    """Selecciona un lector autorizado, fija el corte para las comparaciones y devuelve un contexto acotado sin registros individuales."""
     tipo = consulta.tipo
     if tipo in {"perfil", "comparacion"}:
         origen = perfil(consulta.municipio, consulta.corte_id, min(consulta.limite, 6))

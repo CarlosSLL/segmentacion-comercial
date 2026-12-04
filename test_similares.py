@@ -1,3 +1,5 @@
+"""Pruebas de referencia municipal, filtros y evidencias del asistente. Ejercita el SQL nuevo en SQLite de prueba y simula los demás resultados."""
+
 import sqlite3
 import unittest
 from contextlib import closing
@@ -9,7 +11,9 @@ from asistente_ia import Consulta
 
 
 class SimilaresTest(unittest.TestCase):
+    """Agrupa las comprobaciones automatizadas de este módulo."""
     def test_sql_indicadores_referencia_en_el_mismo_corte(self):
+        """Verifica sql indicadores referencia en el mismo corte."""
         with closing(sqlite3.connect(":memory:")) as con:
             con.row_factory = sqlite3.Row
             con.executescript("""
@@ -38,6 +42,7 @@ class SimilaresTest(unittest.TestCase):
                         if nivel == "detallado":
                             previas.extend([{"id": 3}, {"numero_cluster": 4}])
                         def ejecutar(sql, params):
+                            """Proporciona una operación simulada con datos de prueba controlados."""
                             if "SUM(i.cantidad) FILTER" in sql:
                                 cur.fetchone.return_value = dict(con.execute(sql.replace("%s","?"), params).fetchone())
                             elif previas:
@@ -53,6 +58,7 @@ class SimilaresTest(unittest.TestCase):
                     self.assertEqual(params, (corte, giro, 3, 4, clave) if nivel == "detallado" else (corte, giro, 1, 2, clave))
 
     def test_gemini_recibe_conteos_del_universo_y_ejemplos_del_filtro(self):
+        """Verifica gemini recibe conteos del universo y ejemplos del filtro."""
         origen = {
             "corte": {"id": 4, "periodo": "captura"}, "referencia": {"nombre": "Puebla", "cantidad": 20, "porcentaje": 25},
             "grupo": 2, "subgrupo": 4, "nivel_aplicado": "detallado", "nota_nivel": None,

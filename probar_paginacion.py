@@ -1,3 +1,5 @@
+"""Comprobación interactiva de la paginación para un municipio. Compara conteos e IDs recuperados con Cuantificar sin escribir en la base."""
+
 
 import os
 import re
@@ -22,6 +24,7 @@ sesion = requests.Session()
 
 
 def consultar(parametros):
+    """Ejecuta una consulta del diagnóstico de paginación y devuelve el resultado JSON esperado."""
     partes = [
         quote(str(p), safe="")
         for p in parametros + [TOKEN]
@@ -48,6 +51,7 @@ def consultar(parametros):
 
 
 def obtener_total():
+    """Consulta el total de referencia que el diagnóstico debe conciliar."""
     print("\nConsultando Cuantificar...")
 
     datos = consultar([
@@ -79,6 +83,7 @@ def obtener_total():
 
 
 def obtener_pagina(inicio, fin):
+    """Solicita el rango de páginas del diagnóstico para contrastar solapamientos."""
     return consultar([
         "BuscarAreaAct",
         "21",
@@ -92,6 +97,7 @@ def obtener_pagina(inicio, fin):
 
 
 def main():
+    """Compara el total esperado con rangos sucesivos e informa cobertura y duplicados en consola."""
     print("=== PRUEBA DENUE: ACAJETE ===")
 
     total = obtener_total()

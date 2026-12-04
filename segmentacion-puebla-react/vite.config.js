@@ -1,3 +1,5 @@
+/** Configuración del desarrollo React. Liga Vite a localhost y reenvía /api a FastAPI local. Producción usa el build estático. */
+
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 

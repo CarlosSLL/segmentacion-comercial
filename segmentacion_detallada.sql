@@ -1,5 +1,6 @@
 -- Complemento NO destructivo al esquema existente.
 -- No elimina cortes, indicadores, modelos ni asignaciones previas.
+-- El segundo nivel referencia un modelo general existente y conserva versiones por grupo padre.
 BEGIN;
 CREATE TABLE IF NOT EXISTS submodelos_ml (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

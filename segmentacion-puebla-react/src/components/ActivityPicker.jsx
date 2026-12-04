@@ -1,8 +1,11 @@
+/** Selector reutilizable de clases SCIAN. Recibe valor y onChange, consulta actividades y maneja selección simple o múltiple. */
+
 import React, { useEffect, useMemo, useState } from 'react'
 import { Search, X, Check, LoaderCircle } from 'lucide-react'
 import { apiGet, number } from '../api.js'
 
 /** Buscador del catálogo SCIAN publicado. El código se mantiene como identificador interno. */
+/** Busca por texto y sector, cancela búsquedas anteriores y devuelve códigos SCIAN al aplicar cambios. */
 export default function ActivityPicker({ value, onChange, multiple = false, label = 'Actividad económica', maxSelected = 30 }) {
   const selected = useMemo(() => multiple ? (Array.isArray(value) ? value : []) : (value ? [value] : []), [multiple, value])
   const [texto, setTexto] = useState('')

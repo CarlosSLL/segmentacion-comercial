@@ -1,3 +1,4 @@
+# Ingesta DENUE, conectividad PostgreSQL, lectura PDF y entrenamiento; FastAPI se instala por separado.
 boto3
 joblib
 numpy

@@ -1,0 +1,28 @@
+# Guía del desarrollador
+
+## Primer recorrido
+
+1. Lee el [README](../README.md) para conocer las pantallas y los datos verificados del corte 4.
+2. Revisa la [arquitectura](ARQUITECTURA.md), el [flujo DENUE](FLUJO_DATOS.md) y el [inventario](ESTRUCTURA_REPOSITORIO.md).
+3. Instala las dependencias en un entorno virtual y corre las pruebas antes de conectarte a servicios. Los ejemplos de instalación y validación están en [Despliegue](DESPLIEGUE.md).
+4. Cuando tengas un PostgreSQL de desarrollo con cortes publicados, inicia FastAPI y React en terminales separadas. Abre `http://localhost:5173`. En `http://127.0.0.1:8000/docs` puedes explorar las rutas de la API v2.
+
+Un **corte** identifica los datos que corresponden a una captura. Una **clase SCIAN** identifica una actividad con seis dígitos, un **subsector** usa los primeros tres y un **sector** agrupa los primeros dos con algunas combinaciones. Un **indicador** cuenta establecimientos de una clase en un municipio y corte. Un **cluster** agrupa estructuras económicas semejantes. Una **especialización** es una concentración relativa medida por LQ.
+
+## Dónde trabajar
+
+| Cambio | Entrada | Verificación |
+| --- | --- | --- |
+| Consulta o contrato | `api_puebla_v2.py`, [API](API.md) | Agrega una prueba del endpoint con datos controlados. Conserva la resolución del corte. |
+| Pantalla, filtro o CSV | `segmentacion-puebla-react/src/`, [Frontend](ARQUITECTURA.md#frontend) | Ejecuta Node tests y build. Comprueba cargas, listas vacías y errores. |
+| Worker o ingesta | `worker_denue.py`, [Flujo DENUE](FLUJO_DATOS.md) | Usa simulaciones y verifica que el último corte publicado siga accesible ante fallos. |
+| Descripción de grupos | [Machine learning](MACHINE_LEARNING.md) | Empieza con los modos de verificación en un entorno aprobado. |
+| IA | `asistente_datos.py` y `asistente_ia.py`, [guía Gemini](../ASISTENTE_IA.md) | Usa mocks. Los datos citados deben existir en el contexto. |
+
+La suite local usa dobles de INEGI, S3 y Gemini, además de SQLite en memoria para ciertos cálculos SQL. Los scripts de nombre `probar_*` son diagnósticos manuales. Revisa el inventario antes de ejecutarlos.
+
+## Validación de esta revisión
+
+Pasaron 39 pruebas Python, 3 pruebas Node y la compilación React. Se comparó el AST de los 31 módulos Python, descontando docstrings, y el contrato OpenAPI completo de las 15 rutas. También se comparó el contenido de SQL, unidades y frontend sin los comentarios, y se verificaron los enlaces internos en 15 documentos.
+
+El DDL y las unidades systemd se verificaron estáticamente. No se aplicaron contra PostgreSQL ni se activaron servicios. Los resultados históricos y experimentales son los registrados en README y CRISP-DM. No se repitieron las pruebas contra EC2, las credenciales de AWS, la API de INEGI ni Gemini.

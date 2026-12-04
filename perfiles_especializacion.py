@@ -1,3 +1,5 @@
+"""CLI que lee un corte publicado y aplica SQL_LQ. Recibe corte y tres umbrales, agrupa la salida por municipio e imprime perfiles sin modificar PostgreSQL ni S3."""
+
 
 import argparse
 from collections import defaultdict

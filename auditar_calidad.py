@@ -1,3 +1,5 @@
+"""Audita el corte 4 publicado con NumPy y el lector K-Means. Imprime cobertura, duplicados, coherencia de indicadores y concentración; solo consulta PostgreSQL."""
+
 
 import numpy as np
 from entrenar_kmeans_puebla import cargar_y_validar, conexion

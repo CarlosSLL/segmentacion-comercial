@@ -6,6 +6,8 @@ Ejecutar desde la carpeta del proyecto:
 No ejecuta ETL, no entrena modelos y no modifica la base de datos.
 """
 
+# API original de consulta. Recibe filtros HTTP y lee agregados PostgreSQL con psycopg; devuelve JSON para clientes v1. La aplicación actual se inicia desde api_puebla_v2.
+
 from pathlib import Path
 from decimal import Decimal
 import os
@@ -25,6 +27,7 @@ app = FastAPI(
 )
 
 
+# Abre una conexión PostgreSQL con variables del servidor; el llamador administra su contexto y cierre.
 def db():
     return psycopg.connect(
         host=os.getenv("DB_HOST", "127.0.0.1"),
@@ -37,10 +40,12 @@ def db():
     )
 
 
+# Convierte Decimal a float para serializar agregados JSON y conserva otros tipos.
 def num(value):
     return float(value) if isinstance(value, Decimal) else value
 
 
+# Devuelve el corte publicado pedido o el publicado con mayor ID cuando se omite. Lanza HTTP 404 si no existe.
 def corte_publicado(cur, corte_id: int | None = None):
     if corte_id is None:
         cur.execute("""
@@ -61,12 +66,14 @@ def corte_publicado(cur, corte_id: int | None = None):
     return c
 
 
+# Comprueba una clave poblana de cinco dígitos; una entrada inválida produce HTTP 422.
 def validar_clave(clave: str):
     if not re.fullmatch(r"21\d{3}", clave):
         raise HTTPException(422, "La clave municipal debe tener 5 dígitos y empezar con 21")
     return clave
 
 
+# Normaliza y deduplica hasta 30 clases SCIAN de seis dígitos; rechaza entradas inválidas con HTTP 422.
 def validar_giros(giros: str):
     codigos = sorted(set(x.strip() for x in giros.split(",") if x.strip()))
     if not codigos or len(codigos) > 30 or any(not re.fullmatch(r"\d{6}", x) for x in codigos):
@@ -74,6 +81,7 @@ def validar_giros(giros: str):
     return codigos
 
 
+# Devuelve corte, totales y modelo vigente desde PostgreSQL. En v2 registra la señal DENUE como tarea posterior a la respuesta.
 @app.get("/api/v1/estado")
 def estado():
     with db() as conn, conn.cursor() as cur:
@@ -94,6 +102,7 @@ def estado():
                 "municipios": municipios, "indicadores": indicadores, "modelo": modelo}
 
 
+# Lista solo cortes en estado publicado, del mayor al menor ID.
 @app.get("/api/v1/cortes")
 def cortes():
     with db() as conn, conn.cursor() as cur:
@@ -102,6 +111,7 @@ def cortes():
         return cur.fetchall()
 
 
+# Devuelve el catálogo de claves y nombres en orden alfabético.
 @app.get("/api/v1/municipios")
 def municipios():
     with db() as conn, conn.cursor() as cur:
@@ -109,6 +119,7 @@ def municipios():
         return cur.fetchall()
 
 
+# Consulta un municipio y devuelve total y clases predominantes del corte, hasta limite. Un municipio inexistente produce HTTP 404.
 @app.get("/api/v1/municipios/{clave}/perfil")
 def perfil(clave: str, corte_id: int | None = None, limite: int = Query(20, ge=1, le=1000)):
     validar_clave(clave)
@@ -136,6 +147,7 @@ def perfil(clave: str, corte_id: int | None = None, limite: int = Query(20, ge=1
                 "total_establecimientos": total, "actividades": actividades}
 
 
+# Agrega clases por municipio con un LEFT JOIN para incluir ceros. Aplica solo variantes de orden aprobadas y parametriza criterios.
 def comparar_giros(giros: str, corte_id: int | None, orden: str):
     codigos = validar_giros(giros)
     if orden not in {"cantidad", "porcentaje"}:
@@ -172,16 +184,19 @@ def comparar_giros(giros: str, corte_id: int | None, orden: str):
         return {"corte": corte, "giros": codigos, "orden": orden, "municipios": resultados}
 
 
+# Compara la presencia de los giros indicados en el corte publicado.
 @app.get("/api/v1/nichos")
 def nichos(giros: str, corte_id: int | None = None, orden: str = "cantidad"):
     return comparar_giros(giros, corte_id, orden)
 
 
+# Expone el mismo agregado que nichos para explorar presencia de competidores.
 @app.get("/api/v1/competencia")
 def competencia(giros: str, corte_id: int | None = None, orden: str = "cantidad"):
     return comparar_giros(giros, corte_id, orden)
 
 
+# Usa el modelo del corte, excluye el origen y lista pares con conteo y participación del giro. En v2 añade referencia y aplica el subgrupo disponible si se solicita.
 @app.get("/api/v1/municipios/{clave}/similares")
 def similares(clave: str, giro: str, corte_id: int | None = None):
     validar_clave(clave)
@@ -223,6 +238,7 @@ def similares(clave: str, giro: str, corte_id: int | None = None):
                 "municipios": datos}
 
 
+# Devuelve conteo y porcentaje de una clase por corte publicado, incluidos ceros por ausencia de fila.
 @app.get("/api/v1/historico")
 def historico(municipio: str, giro: str):
     validar_clave(municipio)

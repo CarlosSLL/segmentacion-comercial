@@ -1,3 +1,5 @@
+"""Carga el catálogo geográfico con requests y psycopg. Valida claves de Puebla y actualiza nombres en PostgreSQL; el comando adquiere el candado de importación."""
+
 
 import re
 import requests
@@ -10,6 +12,7 @@ from getpass import getpass
 URL = "https://gaia.inegi.org.mx/wscatgeo/v2/mgem/21"
 
 def importar_municipios():
+    """Descarga el catálogo de Puebla, valida claves y aplica el upsert de municipios."""
     print("Consultando municipios de Puebla en INEGI...")
 
     # 1. Descargar datos automáticamente

@@ -6,6 +6,8 @@ Guardar submodelo:     python entrenar_subgrupos.py --corte 4 --entrenar
 Conserva el modelo general ya entrenado. Características: proporciones por
 subsector SCIAN (3 dígitos) del municipio, no cantidades absolutas.
 """
+
+# Entrena el segundo nivel sobre proporciones por subsector del grupo general mayoritario. Puede evaluar en memoria o publicar una versión del submodelo con sus asignaciones.
 import argparse
 import io
 import math
@@ -29,6 +31,7 @@ load_dotenv(Path(__file__).resolve().parent / '.env', override=True)
 
 
 def db():
+    """Abre una conexión PostgreSQL con variables del servidor; el llamador administra su contexto y cierre."""
     return psycopg.connect(
         host=os.getenv('DB_HOST', '127.0.0.1'),
         port=int(os.getenv('DB_PORT', '5432')),
@@ -39,6 +42,7 @@ def db():
 
 
 def cargar(corte_id, *, conn=None, estado_requerido='publicado'):
+    """Selecciona el grupo mayoritario del modelo general más reciente y construye proporciones por subsector."""
     with (db() if conn is None else nullcontext(conn)) as conn, conn.cursor() as cur:
         cur.execute("SELECT periodo FROM cortes_denue WHERE id=%s AND estado=%s", (corte_id, estado_requerido))
         corte = cur.fetchone()
@@ -88,6 +92,7 @@ def cargar(corte_id, *, conn=None, estado_requerido='publicado'):
 
 
 def evaluar(X, k_fijo=None):
+    """Evalúa k de 2 a 8, o k_fijo. Exige grupos de al menos max(5, techo(3 % de los municipios)) y elige por Silhouette."""
     n = len(X)
     min_size = max(5, math.ceil(n * 0.03))
     k_max = min(8, n - 1, len(np.unique(X, axis=0)))
@@ -117,6 +122,7 @@ def evaluar(X, k_fijo=None):
 
 
 def resumen(seleccion, subsectores, X, labels):
+    """Imprime perfiles de subsector y ejemplos de miembros de cada subgrupo."""
     for grupo in sorted(set(map(int, labels))):
         idx = np.flatnonzero(labels == grupo)
         mean = X[idx].mean(axis=0)
@@ -128,6 +134,7 @@ def resumen(seleccion, subsectores, X, labels):
 
 
 def guardar(corte_id, padre_id, cluster_padre, seleccion, subsectores, k, score, km, labels, min_size, *, conn=None, estado_requerido='publicado'):
+    """Comprueba que los miembros del grupo padre no cambiaron, sube el artefacto y registra submodelo y asignaciones."""
     bucket = os.getenv('S3_BUCKET', '').strip()
     if not bucket:
         raise RuntimeError('Falta S3_BUCKET en .env')
@@ -176,6 +183,7 @@ def guardar(corte_id, padre_id, cluster_padre, seleccion, subsectores, k, score,
 
 
 def main():
+    """Valida argumentos y elige entre verificar o guardar el submodelo del corte."""
     parser = argparse.ArgumentParser(description='K-Means de segundo nivel para Puebla')
     parser.add_argument('--corte', type=int, required=True)
     parser.add_argument('--k', type=int, default=None, help='Opcional: fuerza un k concreto, sujeto a tamaño mínimo')

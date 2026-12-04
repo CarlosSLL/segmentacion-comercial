@@ -10,6 +10,8 @@ Uso:
            y guarda el modelo en el bucket S3 definido en .env.
 """
 
+# Entrena el modelo general sobre proporciones sectoriales. Lee indicadores de un corte, devuelve métricas y, en modo de escritura, guarda el artefacto en S3 y las asignaciones en PostgreSQL.
+
 import argparse
 import io
 import json
@@ -35,6 +37,7 @@ load_dotenv(Path(__file__).resolve().parent / '.env', override=True)
 
 
 def conexion():
+    """Abre PostgreSQL con parámetros del servidor y exige una contraseña configurada."""
     password = os.getenv('DB_PASSWORD')
     if not password:
         raise RuntimeError('Falta DB_PASSWORD en .env')
@@ -64,6 +67,7 @@ def sector_scian(codigo):
 
 
 def cargar_y_validar(corte_id, *, conn=None, estado_requerido='publicado'):
+    """Lee indicadores de un corte permitido, reconcilia conteos y devuelve municipios, sectores, matriz de proporciones y periodo."""
     with (conexion() if conn is None else nullcontext(conn)) as conn:
         with conn.cursor() as cur:
             cur.execute('SELECT periodo, estado FROM cortes_denue WHERE id = %s', (corte_id,))
@@ -142,6 +146,7 @@ def cargar_y_validar(corte_id, *, conn=None, estado_requerido='publicado'):
 
 
 def evaluar(X):
+    """Evalúa valores de k entre 2 y 10 según los datos disponibles; elige el Silhouette mayor y desempata por k menor."""
     distintos = len(np.unique(X, axis=0))
     max_k = min(10, len(X) - 1, distintos - 1)
     if max_k < 2:
@@ -166,6 +171,7 @@ def evaluar(X):
 
 
 def mostrar_grupos(municipios, sectores, X, labels):
+    """Imprime tamaños y los sectores de mayor participación promedio de cada grupo."""
     print('\nResumen de grupos (sectores de mayor proporcion promedio):')
     for numero in sorted(set(map(int, labels))):
         subset = X[labels == numero]
@@ -176,6 +182,7 @@ def mostrar_grupos(municipios, sectores, X, labels):
 
 
 def guardar(corte_id, municipios, sectores, X, periodo, k, score, modelo, labels, *, conn=None, estado_requerido='publicado'):
+    """Guarda el modelo general en S3 y registra una versión y sus asignaciones bajo bloqueo transaccional de PostgreSQL."""
     bucket = os.getenv('S3_BUCKET', '').strip()
     if not bucket:
         raise RuntimeError('Falta S3_BUCKET en .env')
@@ -231,6 +238,7 @@ def guardar(corte_id, municipios, sectores, X, periodo, k, score, modelo, labels
 
 
 def main():
+    """Valida argumentos y elige entre evaluar en memoria o guardar una nueva versión general."""
     parser = argparse.ArgumentParser(description='K-Means municipios de Puebla')
     parser.add_argument('--corte', type=int, required=True)
     modo = parser.add_mutually_exclusive_group(required=True)

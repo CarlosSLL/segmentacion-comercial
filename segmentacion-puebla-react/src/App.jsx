@@ -1,3 +1,5 @@
+/** Ensamblaje de pantallas y navegación local. Obtiene datos con apiGet, mantiene filtros y presenta los componentes compartidos. */
+
 import React, { useEffect, useState } from 'react'
 import {
   Activity, AlertCircle, ArrowRight, BarChart3, CheckCircle2, ChevronRight,
@@ -28,6 +30,7 @@ const EXAMPLES = [
   { code: '467111', label: 'Ferreterías' },
 ]
 
+/** Consulta una ruta GET para un conjunto de parámetros. Cancela solicitudes obsoletas y devuelve datos, carga, error y una función de reintento. */
 function useQuery(path, params = {}, enabled = true) {
   const key = JSON.stringify(params)
   const [state, setState] = useState({ data: null, loading: Boolean(enabled), error: '' })
@@ -47,6 +50,7 @@ function useQuery(path, params = {}, enabled = true) {
   return { ...state, retry: () => setVersion(x => x + 1) }
 }
 
+/** Presenta la ubicación en el menú, el estado del corte y los controles de navegación. */
 function TopBar({ page, estado, onMenu, onReload }) {
   const active = NAV.find(x => x.id === page)
   return <div className="topbar">
@@ -56,6 +60,7 @@ function TopBar({ page, estado, onMenu, onReload }) {
   </div>
 }
 
+/** Renderiza los módulos visibles y delega la navegación a go. */
 function Sidebar({ page, go, opened, close }) {
   return <><div className={`sidebar-backdrop ${opened ? 'visible' : ''}`} onClick={close}/><aside className={`sidebar ${opened ? 'open' : ''}`}>
     <div className="brand"><div className="brand-symbol"><BarChart3 size={25}/></div><div><strong className="brand-name">Segmentacion Comercial</strong></div><button className="icon-button close-menu" onClick={close} aria-label="Cerrar menú"><X size={18}/></button></div>
@@ -65,6 +70,7 @@ function Sidebar({ page, go, opened, close }) {
   </aside></>
 }
 
+/** Resume el corte y la actividad económica del municipio de Puebla. */
 function Overview({ estado, cuts, go }) {
   const profile = useQuery('/api/v1/municipios/21114/perfil', { limite: 7, ...(estado?.corte?.id ? { corte_id: estado.corte.id } : {}) }, Boolean(estado?.corte?.id))
   return <>
@@ -91,6 +97,7 @@ function Overview({ estado, cuts, go }) {
   </>
 }
 
+/** Combina filtros municipales y de corte con el perfil, LQ, mapa y asistente. */
 function ProfilePage({ municipalities, cuts }) {
   const [municipio, setMunicipio] = useState('21114')
   const [corte, setCorte] = useState('')
@@ -114,6 +121,7 @@ function ProfilePage({ municipalities, cuts }) {
 
 const formatoLq = new Intl.NumberFormat('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+/** Consulta el LQ del mismo corte que el perfil y explica el caso sin subsectores calificados. */
 function MunicipalSpecializations({ clave, corte }) {
   const query = useQuery('/api/v1/municipios/' + clave + '/especializaciones', { corte_id: corte })
   const data = query.data
@@ -148,6 +156,7 @@ function MunicipalSpecializations({ clave, corte }) {
   </Panel>
 }
 
+/** Solicita coordenadas para la clave y corte y distingue lista vacía de fallo de lectura. */
 function MunicipalMap({ clave, corte }) {
   const query = useQuery(`/api/v1/municipios/${clave}/ubicaciones`, { corte_id: corte })
   const points = query.data?.ubicaciones || []
@@ -161,6 +170,7 @@ function MunicipalMap({ clave, corte }) {
   </Panel>
 }
 
+/** Consulta nichos con filtros confirmados. Ordena en el navegador y comparte el orden con la tabla y el CSV. */
 function ComparePage({ cuts }) {
   const [selected, setSelected] = useState(['461110'])
   const [orden, setOrden] = useState('cantidad')
@@ -187,6 +197,7 @@ function ComparePage({ cuts }) {
   </>
 }
 
+/** Conserva municipio, giro, nivel y corte de la búsqueda; cambia la clave del resultado para reiniciar la consulta. */
 function SimilarPage({ municipalities, cuts }) {
   const [municipio, setMunicipio] = useState('21154')
   const [giro, setGiro] = useState('461110')
@@ -209,6 +220,7 @@ const FORMATO_PORCENTAJE_SIMILARES = new Intl.NumberFormat('es-MX', {
   minimumFractionDigits: 2, maximumFractionDigits: 2,
 })
 
+/** Distingue el universo K-Means de las filas visibles y pasa el mismo filtro al CSV y al asistente. */
 function SimilarResults({ params, municipalities, filtro, setFiltro, orden, setOrden }) {
   const q = useQuery('/api/v1/municipios/' + params.municipio + '/similares', {
     giro: params.giro, nivel: params.nivel, ...(params.cut && { corte_id: params.cut }),
@@ -259,6 +271,7 @@ function SimilarResults({ params, municipalities, filtro, setFiltro, orden, setO
   </>
 }
 
+/** Navega por grupos y subgrupos del modelo registrado y filtra sus municipios. */
 function SegmentPage({ cuts }) {
   const [cut, setCut] = useState('')
   const [group, setGroup] = useState(null)
@@ -293,10 +306,12 @@ function SegmentPage({ cuts }) {
   </>
 }
 
+/** Muestra cortes publicados, fuente y métricas del modelo que entrega la API. */
 function CutsPage({ cuts, estado }) {
   return <><Heading eyebrow="RF-01 · RF-06 · RF-08" title="Fuentes, cortes y versiones" description="Consulta qué capturas están publicadas y qué información utiliza el modelo comercial."/><Panel title="Cortes disponibles" subtitle="Solo se muestran capturas publicadas y válidas"><div className="table-scroll"><table className="data-table"><thead><tr><th>Corte</th><th>Periodo</th><th>Revisión</th><th>Estado</th></tr></thead><tbody>{cuts.map(c => <tr key={c.id}><td className="bold-number">#{c.id}</td><td>{c.periodo}</td><td>{c.revision}</td><td><span className="success-tag"><CheckCircle2 size={14}/> Publicado</span></td></tr>)}</tbody></table></div>{!cuts.length && <Empty title="Sin cortes publicados"/>}</Panel><div className="two-column"><Panel title="Datos del modelo actual"><div className="detail-list"><div><span>Identificador</span><strong>{estado?.modelo?.id ?? '—'}</strong></div><div><span>Grupos K-Means</span><strong>{estado?.modelo?.numero_clusters ?? '—'}</strong></div><div><span>Silhouette Score</span><strong>{estado?.modelo?.silhouette_score ?? '—'}</strong></div><div><span>Corte del modelo</span><strong>{estado?.corte?.periodo ?? '—'}</strong></div></div></Panel><Panel title="Estado de la actualización"><div className="notice warning full"><CircleHelp size={20}/><span>La lectura de los datos está operativa. La detección de nuevos cortes y el procesamiento automático al visitar la web aún deben integrarse con el trabajador de EC2.</span></div><p className="small-muted">Una captura de API identificada por fecha no debe confundirse con una edición histórica oficial del DENUE.</p></Panel></div></>
 }
 
+/** Inicializa catálogos y estado usando solicitudes paralelas. Gestiona navegación y errores de arranque. */
 export default function App() {
   const [page, setPage] = useState('inicio')
   const [opened, setOpened] = useState(false)
