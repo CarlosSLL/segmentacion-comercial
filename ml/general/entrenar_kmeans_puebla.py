@@ -33,7 +33,7 @@ from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
 
 # Lee exclusivamente el .env de la carpeta donde esta este archivo.
-load_dotenv(Path(__file__).resolve().parent / '.env', override=True)
+load_dotenv(Path(__file__).resolve().parents[2] / '.env', override=True)
 
 
 def conexion():

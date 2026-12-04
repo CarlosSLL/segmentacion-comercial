@@ -27,7 +27,7 @@ from dotenv import load_dotenv
 from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score, davies_bouldin_score, calinski_harabasz_score
 
-load_dotenv(Path(__file__).resolve().parent / '.env', override=True)
+load_dotenv(Path(__file__).resolve().parents[2] / '.env', override=True)
 
 
 def db():
