@@ -5,6 +5,9 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import call, patch
 
+import reanudar_denue_jerarquia_corregida as recuperacion
+import worker_denue as worker
+from denue import extraccion
 from reanudar_denue_jerarquia_corregida import denue, extraer_municipio
 
 
@@ -20,6 +23,34 @@ def establecimiento(ident, clase, municipio=MUNICIPIO):
         "Id": ident, "AreaGeo": municipio + "0001", "CLASE_ACTIVIDAD_ID": clase,
         "Clase_actividad": "Actividad sintética", "Nombre": "Negocio sintético",
     }
+
+
+class CompatibilidadExtraccionTest(unittest.TestCase):
+    def test_las_rutas_exportan_las_mismas_funciones_y_constantes(self):
+        nombres = (
+            "mapa_conteos", "comprobar_suma", "consultar_clases", "particiones",
+            "obtener_pagina_filtrada", "extraer_municipio",
+        )
+        for nombre in nombres:
+            with self.subTest(nombre=nombre):
+                self.assertIs(getattr(recuperacion, nombre), getattr(extraccion, nombre))
+        for nombre, valor in (
+            ("MAX_POR_BLOQUE", 10000), ("TAMANO", 100), ("DIRECTO_RAMA_HASTA", 1000),
+        ):
+            with self.subTest(nombre=nombre):
+                self.assertEqual(getattr(recuperacion, nombre), valor)
+                self.assertEqual(getattr(extraccion, nombre), valor)
+
+    def test_worker_y_mocks_historicos_usan_las_mismas_dependencias(self):
+        self.assertIs(worker.extraer_municipio, extraccion.extraer_municipio)
+        self.assertIs(denue, extraccion.denue)
+        sesion = object()
+        with patch.object(denue, "api", return_value=[conteo("46", 0)]) as consulta:
+            self.assertEqual(
+                worker.extraer_municipio(sesion, MUNICIPIO, set()),
+                ([], [conteo("46", 0)], []),
+            )
+        consulta.assert_called_once_with(sesion, "Cuantificar", "0", MUNICIPIO, "0")
 
 
 class ExtraccionMunicipalTest(unittest.TestCase):

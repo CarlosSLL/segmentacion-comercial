@@ -49,7 +49,8 @@ Los JSON estrictos se describen aquí porque no admiten comentarios. El lockfile
 | [scripts/diagnosticos/probar_paginacion.py](../scripts/diagnosticos/probar_paginacion.py) | Compara rangos e IDs con el total esperado de INEGI. |
 | [scripts/diagnosticos/probar_s3.py](../scripts/diagnosticos/probar_s3.py) | Diagnóstico AWS que escribe y lee un objeto de prueba. |
 | [reanudar_denue.py](../reanudar_denue.py) | Recuperación histórica con particiones SCIAN y páginas filtradas. |
-| [reanudar_denue_jerarquia_corregida.py](../reanudar_denue_jerarquia_corregida.py) | Recuperación jerárquica y función de extracción reutilizada por el worker. |
+| [denue/extraccion.py](../denue/extraccion.py) | Captura municipal, particiones SCIAN y validaciones compartidas. |
+| [reanudar_denue_jerarquia_corregida.py](../reanudar_denue_jerarquia_corregida.py) | Recuperación jerárquica y reexportación de la extracción para el worker y otros consumidores históricos. |
 | [reanudar_denue_sin_paginacion.py](../reanudar_denue_sin_paginacion.py) | Recuperación histórica con bloque completo. |
 | [requirements-ia.txt](../requirements-ia.txt) | SDK y validación del asistente Gemini. |
 | [scian_subsectores_2023.json](../scian_subsectores_2023.json) | Etiquetas de subsectores para LQ obtenidas del catálogo oficial. |

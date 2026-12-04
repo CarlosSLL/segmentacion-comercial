@@ -125,6 +125,7 @@ segmentacion-comercial/
 ├── importar_denue.py               # Importación de establecimientos
 ├── importar_municipios.py          # Catálogo de municipios de Puebla
 ├── worker_denue.py                 # Comprobación e importación automatizada
+├── denue/extraccion.py             # Captura y validación municipal por SCIAN
 ├── entrenar_kmeans_puebla.py        # Entrada compatible del modelo general
 ├── entrenar_subgrupos.py            # Entrada compatible del modelo detallado
 ├── ml/
@@ -151,7 +152,7 @@ segmentacion-comercial/
 └── README.md
 ```
 
-Las utilidades trasladadas a [scripts/diagnosticos/](scripts/diagnosticos/) se ejecutan manualmente. Consulta sus [dependencias y efectos](docs/GUIA_DESARROLLADOR.md#herramientas-manuales-de-diagnóstico). Otros scripts históricos de importación y recuperación permanecen en la raíz. No todos están destinados a ejecutarse en producción.
+Las utilidades trasladadas a [scripts/diagnosticos/](scripts/diagnosticos/) se ejecutan manualmente. Consulta sus [dependencias y efectos](docs/GUIA_DESARROLLADOR.md#herramientas-manuales-de-diagnóstico). Otros scripts históricos de importación y recuperación permanecen en la raíz. La captura municipal se implementa en `denue.extraccion` y sigue disponible desde `reanudar_denue_jerarquia_corregida`. Consulta los [contratos DENUE](docs/CONTRATOS_DENUE.md). No todos están destinados a ejecutarse en producción.
 
 ## 5. Requisitos e instalación de desarrollo
 
