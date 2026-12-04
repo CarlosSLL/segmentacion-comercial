@@ -16,8 +16,11 @@ Los JSON estrictos se describen aquí porque no admiten comentarios. El lockfile
 | [api_puebla_v2.py](../api_puebla_v2.py) | API actual; cortes, agregados, mapa, LQ, segmentación y montaje de Gemini. |
 | [asistente_datos.py](../asistente_datos.py) | Adapta funciones de consulta a evidencias y alcances verificables. |
 | [asistente_ia.py](../asistente_ia.py) | Router Pydantic, validación de planes, caché, límites y transporte Gemini. |
-| [auditar_calidad.py](../auditar_calidad.py) | Auditor de solo lectura del corte 4 y de la matriz de entrenamiento. |
-| [comparar_subgrupos.py](../comparar_subgrupos.py) | Experimento PCA y raíz de proporciones; obtiene métricas sin persistir modelos. |
+| [auditar_calidad.py](../auditar_calidad.py) | Lanzador de compatibilidad. |
+| [scripts/analisis/__init__.py](../scripts/analisis/__init__.py) | Paquete de herramientas manuales, sin ejecutar análisis al importarlo. |
+| [scripts/analisis/auditar_calidad.py](../scripts/analisis/auditar_calidad.py) | Auditor de solo lectura del corte 4 y de la matriz de entrenamiento. |
+| [comparar_subgrupos.py](../comparar_subgrupos.py) | Lanzador de compatibilidad. |
+| [scripts/analisis/comparar_subgrupos.py](../scripts/analisis/comparar_subgrupos.py) | Experimento PCA y raíz de proporciones; obtiene métricas sin persistir modelos. |
 | [denue_bloqueo.py](../denue_bloqueo.py) | Candado de archivo Linux compartido y directorio de estado. |
 | [denue_solicitud.py](../denue_solicitud.py) | Programación local y señal posterior a la respuesta web. |
 | [deploy/DENUE.md](../deploy/DENUE.md) | Instalación del worker, verificación y recuperación. |
@@ -33,7 +36,8 @@ Los JSON estrictos se describen aquí porque no admiten comentarios. El lockfile
 | [importar_denue.py](../importar_denue.py) | Cliente INEGI, importación manual e interfaces reutilizadas por el worker. |
 | [importar_muestra_denue.py](../importar_muestra_denue.py) | Importador histórico de muestra; puede escribir en PostgreSQL y S3. |
 | [importar_municipios.py](../importar_municipios.py) | Carga por upsert del catálogo geográfico de Puebla. |
-| [perfiles_especializacion.py](../perfiles_especializacion.py) | CLI de solo lectura para consultar LQ con umbrales configurables. |
+| [perfiles_especializacion.py](../perfiles_especializacion.py) | Lanzador de compatibilidad. |
+| [scripts/analisis/perfiles_especializacion.py](../scripts/analisis/perfiles_especializacion.py) | CLI de solo lectura para consultar LQ con umbrales configurables. |
 | [probar_clase_sin_paginacion.py](../probar_clase_sin_paginacion.py) | Diagnóstico de una clase con consulta completa y validación de IDs. |
 | [scripts/diagnosticos/probar_denue.py](../scripts/diagnosticos/probar_denue.py) | Utilidad interactiva para explorar la API DENUE. |
 | [probar_denue.py.save](../probar_denue.py.save) | Respaldo histórico de utilería interactiva. Se conserva sin editar y queda fuera de los comandos de instalación y las pruebas. |

@@ -81,7 +81,7 @@ Los scripts de importación consultan el DENUE, validan las respuestas y almacen
 
 ### 3.2 Auditoría de integridad
 
-Se ejecutó `auditar_calidad.py` en modo de solo lectura sobre el corte publicado. Los resultados fueron:
+Se ejecutó [`scripts/analisis/auditar_calidad.py`](scripts/analisis/auditar_calidad.py) en modo de solo lectura sobre el corte publicado. Los resultados fueron:
 
 | Comprobación | Resultado |
 |---|---:|
@@ -223,10 +223,10 @@ La operación depende de la disponibilidad de la EC2 y las credenciales del ento
 
 ### 6.3 Validación funcional realizada
 
-- `python auditar_calidad.py` — auditoría en modo lectura.
+- `python -m scripts.analisis.auditar_calidad` — auditoría en modo lectura.
 - `python entrenar_kmeans_puebla.py --corte 4 --verificar` — comparación de K y grupos generales.
 - `python entrenar_subgrupos.py --corte 4 --verificar` — comparación de K y grupos detallados.
-- `python perfiles_especializacion.py --corte 4 --min-est 20 --min-pct 5 --min-lq 3` — perfilado LQ.
+- `python -m scripts.analisis.perfiles_especializacion --corte 4 --min-est 20 --min-pct 5 --min-lq 3` — perfilado LQ.
 - `python worker_denue.py --verificar` — comprobación DENUE sin carga de datos.
 - `python -m unittest discover -v` — suite de pruebas Python del repositorio (se debe conservar evidencia del resultado de la última ejecución).
 - `node --test test-similares.js` — tres pruebas de frontend aprobadas durante despliegue.
@@ -249,10 +249,10 @@ La solución combina una extracción trazable, validaciones reproducibles, apren
 
 **Código del proyecto:**
 - `importar_denue.py`: importación y validación de establecimientos.
-- `auditar_calidad.py`: auditoría de integridad del corte publicado.
+- [`scripts/analisis/auditar_calidad.py`](scripts/analisis/auditar_calidad.py): auditoría de integridad del corte publicado.
 - `entrenar_kmeans_puebla.py`: modelo general y evaluación de k.
 - `entrenar_subgrupos.py`: segundo nivel y métricas internas.
-- `especializaciones.py` y `perfiles_especializacion.py`: cálculo y verificación de LQ.
+- `especializaciones.py` y [`scripts/analisis/perfiles_especializacion.py`](scripts/analisis/perfiles_especializacion.py): cálculo y verificación de LQ.
 - `api_puebla_v2.py`: endpoints de consulta.
 - `worker_denue.py` y `deploy/DENUE.md`: automatización y criterios de actualización.
 - [tests/test_especializaciones.py](tests/test_especializaciones.py): pruebas del endpoint.
