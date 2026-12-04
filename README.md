@@ -140,7 +140,7 @@ segmentacion-comercial/
 ├── segmentacion-puebla-react/
 │   ├── src/                        # Interfaz y componentes React
 │   └── package.json
-├── test_*.py                       # Pruebas automatizadas Python
+├── tests/                          # Pruebas automatizadas Python
 ├── ASISTENTE_IA.md                 # Diseño, límites y pruebas de IA
 ├── CRISP_DM_Segmentacion_Comercial_Puebla.md
 └── README.md
@@ -226,6 +226,13 @@ Ejecutar desde la raíz del proyecto:
 ```bash
 source venv/bin/activate
 python -m unittest discover -v
+```
+
+Desde la raíz también puedes usar el descubrimiento explícito o ejecutar una suite:
+
+```bash
+python -m unittest discover -s tests -t . -v
+python -m unittest -v tests.test_similares
 ```
 
 Para verificar el corte 4 **sin guardar modelos ni alterar la base**:

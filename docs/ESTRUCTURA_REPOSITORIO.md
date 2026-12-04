@@ -62,11 +62,12 @@ Los JSON estrictos se describen aquí porque no admiten comentarios. El lockfile
 | [segmentacion-puebla-react/test-similares.js](../segmentacion-puebla-react/test-similares.js) | Pruebas Node de filtros, resultados nuevos y CSV. |
 | [segmentacion-puebla-react/vite.config.js](../segmentacion-puebla-react/vite.config.js) | Plugin React, host de desarrollo y proxy /api. |
 | [segmentacion_detallada.sql](../segmentacion_detallada.sql) | DDL e índices del segundo nivel. |
-| [test_asistente_ia.py](../test_asistente_ia.py) | Validación, evidencias, contrato HTTP, cuotas y privacidad con mocks. |
-| [test_especializaciones.py](../test_especializaciones.py) | Consulta LQ y endpoint ASGI con SQLite en memoria. |
-| [test_similares.py](../test_similares.py) | Referencia, comparables y contexto Gemini con SQL y dobles de prueba. |
-| [test_ubicaciones_denue.py](../test_ubicaciones_denue.py) | Lectura de objetos S3, formatos y coordenadas simuladas. |
-| [test_worker_denue.py](../test_worker_denue.py) | Cortes, candado, reintentos, expiración AWS y señal ASGI simulados. |
+| [tests/__init__.py](../tests/__init__.py) | Paquete para el descubrimiento de Python desde la raíz. |
+| [tests/test_asistente_ia.py](../tests/test_asistente_ia.py) | Validación, evidencias, contrato HTTP, cuotas y privacidad con mocks. |
+| [tests/test_especializaciones.py](../tests/test_especializaciones.py) | Consulta LQ y endpoint ASGI con SQLite en memoria. |
+| [tests/test_similares.py](../tests/test_similares.py) | Referencia, comparables y contexto Gemini con SQL y dobles de prueba. |
+| [tests/test_ubicaciones_denue.py](../tests/test_ubicaciones_denue.py) | Lectura de objetos S3, formatos y coordenadas simuladas. |
+| [tests/test_worker_denue.py](../tests/test_worker_denue.py) | Cortes, candado, reintentos, expiración AWS y señal ASGI simulados. |
 | [ubicaciones_denue.py](../ubicaciones_denue.py) | Lee archivos originales para extraer coordenadas válidas del municipio. |
 | [verificar_token.py](../verificar_token.py) | Diagnóstico interactivo de credencial INEGI. |
 | [worker_denue.py](../worker_denue.py) | Orquesta comprobaciones, captura, validación, almacenamiento y publicación. |

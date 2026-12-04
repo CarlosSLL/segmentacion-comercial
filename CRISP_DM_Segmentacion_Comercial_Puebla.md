@@ -255,7 +255,7 @@ La solución combina una extracción trazable, validaciones reproducibles, apren
 - `especializaciones.py` y `perfiles_especializacion.py`: cálculo y verificación de LQ.
 - `api_puebla_v2.py`: endpoints de consulta.
 - `worker_denue.py` y `deploy/DENUE.md`: automatización y criterios de actualización.
-- `test_especializaciones.py`: pruebas del endpoint.
+- [tests/test_especializaciones.py](tests/test_especializaciones.py): pruebas del endpoint.
 
 **Fuentes oficiales:**
 - INEGI, [API DENUE](https://www.inegi.org.mx/servicios/api-denue/default.html).
