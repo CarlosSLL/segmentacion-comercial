@@ -9,7 +9,7 @@ python3 -m venv venv
 source venv/bin/activate
 python -m pip install -r deploy/requirements-denue.txt -r requirements-ia.txt
 python -m pip install fastapi uvicorn httpx
-python -m unittest discover -v
+python -m unittest discover -s tests -t . -v
 cd segmentacion-puebla-react
 npm ci
 node --test test-similares.js

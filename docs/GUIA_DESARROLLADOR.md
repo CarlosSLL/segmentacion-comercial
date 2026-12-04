@@ -21,6 +21,18 @@ Un **corte** identifica los datos que corresponden a una captura. Una **clase SC
 
 La suite local usa dobles de INEGI, S3 y Gemini, además de SQLite en memoria para ciertos cálculos SQL. Los scripts de nombre `probar_*` son diagnósticos manuales. Revisa el inventario antes de ejecutarlos.
 
+## Ejecutar las pruebas Python
+
+Las cinco suites están en [tests/](../tests/). Ejecuta estos comandos desde la raíz del repositorio:
+
+```bash
+python -m unittest discover -v
+python -m unittest discover -s tests -t . -v
+python -m unittest -v tests.test_especializaciones.EspecializacionesTest.test_cohuecan_devuelve_especializaciones_multiples_ordenadas
+```
+
+Para una suite completa, usa su módulo, por ejemplo `python -m unittest -v tests.test_similares`.
+
 ## Validación de esta revisión
 
 Pasaron 39 pruebas Python, 3 pruebas Node y la compilación React. Se comparó el AST de los 31 módulos Python, descontando docstrings, y el contrato OpenAPI completo de las 15 rutas. También se comparó el contenido de SQL, unidades y frontend sin los comentarios, y se verificaron los enlaces internos en 15 documentos.
