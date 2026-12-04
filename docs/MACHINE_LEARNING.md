@@ -1,14 +1,34 @@
 # Modelado y especialización económica
 
+## Estructura y compatibilidad
+
+| Implementación | Funciones públicas | Dependencias |
+| --- | --- | --- |
+| `ml/general/entrenar_kmeans_puebla.py` | `conexion`, `sector_scian`, `cargar_y_validar`, `evaluar`, `mostrar_grupos`, `guardar`, `main` | psycopg, pandas, NumPy, scikit-learn, joblib, boto3 y python-dotenv. |
+| `ml/subgrupos/entrenar_subgrupos.py` | `db`, `cargar`, `evaluar`, `resumen`, `guardar`, `main` | Las mismas bibliotecas. Lee el modelo general publicado desde PostgreSQL, sin importar el entrenador general. |
+
+Los imports raíz y los imports nuevos devuelven el mismo objeto módulo. Esto conserva los atributos usados por `worker_denue.py`, los análisis y los parches de pruebas. La ejecución como script delega al módulo correspondiente con los argumentos originales. No se duplica lógica.
+
+Desde la raíz, estos comandos muestran solo la ayuda, sin conexiones ni entrenamiento:
+
+```bash
+python entrenar_kmeans_puebla.py --help
+python entrenar_subgrupos.py --help
+python -m ml.general.entrenar_kmeans_puebla --help
+python -m ml.subgrupos.entrenar_subgrupos --help
+```
+
+Los comandos históricos con `--corte 4 --verificar` siguen disponibles. En un entorno autorizado, ese modo lee PostgreSQL y ajusta candidatos en memoria. Ambos módulos resuelven el `.env` desde su archivo Python con `Path(__file__).resolve().parents[2]` y conservan `override=True`. La ruta no depende del directorio desde el que se invoque el comando.
+
 ## Entrenamiento general
 
-`entrenar_kmeans_puebla.py` exige un corte publicado en su CLI. El worker puede pasar explícitamente un corte en procesamiento y una conexión transaccional. `cargar_y_validar` consulta 217 municipios y sus indicadores, compara las sumas municipales con los establecimientos, exige totales positivos y construye una matriz `municipio × sector`. Las clases de seis dígitos se reducen a sectores, unificando 31–33, 44–45 y 48–49. Un sector ausente en un municipio vale cero. Se divide cada fila entre el total del municipio para comparar composición económica, con filas que suman uno.
+[`ml/general/entrenar_kmeans_puebla.py`](../ml/general/entrenar_kmeans_puebla.py) exige un corte publicado en su CLI. El worker puede pasar explícitamente un corte en procesamiento y una conexión transaccional. `cargar_y_validar` consulta 217 municipios y sus indicadores, compara las sumas municipales con los establecimientos, exige totales positivos y construye una matriz `municipio × sector`. Las clases de seis dígitos se reducen a sectores, unificando 31–33, 44–45 y 48–49. Un sector ausente en un municipio vale cero. Se divide cada fila entre el total del municipio para comparar composición económica, con filas que suman uno.
 
 K-Means minimiza la suma de distancias euclidianas cuadráticas a los centroides; un centroide resume la mezcla de actividades de su grupo. El código contrasta `k=2..10` si hay suficientes perfiles distintos, usa semilla 42 y 20 inicializaciones. Elige el mayor Silhouette, con preferencia por el menor k en empate. El número del cluster es una etiqueta, no una clasificación de calidad o prioridad.
 
 ## Segundo nivel
 
-`entrenar_subgrupos.py` elige el modelo general más reciente del corte y su grupo con más municipios; en empate prioriza el menor número de grupo. Usa proporciones por **subsector** SCIAN de tres dígitos para distinguir mezclas económicas que el sector amplio oculta. Evalúa hasta `k=8` con 30 inicializaciones y semilla 42. Para seleccionar un candidato exige al menos el mayor de cinco municipios o el 3 % redondeado hacia arriba del grupo padre por subgrupo. Un `--k` fijo sigue sujeto a validación. Silhouette decide entre candidatos, junto con el desempate por menor k; Davies–Bouldin y Calinski–Harabasz se informan como diagnósticos.
+[`ml/subgrupos/entrenar_subgrupos.py`](../ml/subgrupos/entrenar_subgrupos.py) elige el modelo general más reciente del corte y su grupo con más municipios; en empate prioriza el menor número de grupo. Usa proporciones por **subsector** SCIAN de tres dígitos para distinguir mezclas económicas que el sector amplio oculta. Evalúa hasta `k=8` con 30 inicializaciones y semilla 42. Para seleccionar un candidato exige al menos el mayor de cinco municipios o el 3 % redondeado hacia arriba del grupo padre por subgrupo. Un `--k` fijo sigue sujeto a validación. Silhouette decide entre candidatos, junto con el desempate por menor k; Davies–Bouldin y Calinski–Harabasz se informan como diagnósticos.
 
 | Métrica | Lectura |
 | --- | --- |
@@ -42,4 +62,4 @@ Desde la raíz del proyecto, con su entorno virtual activo:
 | `python -m scripts.analisis.comparar_subgrupos` | Usa NumPy, scikit-learn y `cargar` de `entrenar_subgrupos.py`. Lee el corte 4 y ajusta modelos experimentales en memoria sin publicar ni guardar artefactos. |
 | `python -m scripts.analisis.perfiles_especializacion --corte 4 --min-est 20 --min-pct 5 --min-lq 3` | Usa `argparse`, `defaultdict`, `conexion` del entrenador general y `SQL_LQ` de `especializaciones.py`. Consulta PostgreSQL y emite perfiles del corte. |
 
-Los lanzadores raíz conservan los tres comandos `python <archivo>.py`, con sus argumentos. Tanto el modo `-m` desde la raíz como los lanzadores importan los entrenadores en su ubicación original. Ellos cargan el `.env` situado junto a sus archivos en la raíz. Ejecuta el módulo o el lanzador para hacer un análisis; importar las implementaciones directamente también ejecutaría su código de nivel superior.
+Los lanzadores raíz conservan los tres comandos `python <archivo>.py`, con sus argumentos. Tanto el modo `-m` desde la raíz como los lanzadores importan los entrenadores en su ubicación original. Los módulos de compatibilidad apuntan a las implementaciones en `ml/`, que cargan el `.env` de la raíz. Ejecuta el módulo o el lanzador para hacer un análisis; importar las implementaciones directamente también ejecutaría su código de nivel superior.

@@ -20,6 +20,8 @@ En desarrollo, usa `uvicorn api_puebla_v2:app --host 127.0.0.1 --port 8000` desd
 
 Las utilidades de [diagnóstico manual](GUIA_DESARROLLADOR.md#herramientas-manuales-de-diagnóstico) se ejecutan desde la raíz bajo `scripts/diagnosticos/`. Quedan fuera de la instalación y de las unidades systemd. La herramienta de S3 escribe un objeto de prueba y requiere una decisión operativa independiente.
 
+Los entrenadores en `ml/` conservan sus comandos de raíz. Ambos cargan el `.env` de la raíz del checkout y mantienen los módulos de compatibilidad que utiliza el worker. Consulta [estructura y ejecución de ML](MACHINE_LEARNING.md#estructura-y-compatibilidad).
+
 ## Variables y límites
 
 | Variable | Uso |
