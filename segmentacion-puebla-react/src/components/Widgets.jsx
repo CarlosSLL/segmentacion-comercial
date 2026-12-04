@@ -1,5 +1,6 @@
 import React from 'react'
 import { AlertCircle, LoaderCircle, Search, ChevronDown, BarChart3, Database, ArrowUpRight } from 'lucide-react'
+import { resultadosCSV } from '../resultadosCSV.js'
 import { number, pct } from '../api.js'
 
 export function Loading({ text = 'Consultando datos...' }) {
@@ -61,7 +62,7 @@ export function ProfileBars({ activities = [], limit = 8 }) {
 export function ExportCSV({ rows, filename = 'datos-puebla.csv' }) {
   function download() {
     if (!rows?.length) return
-    const cols = Object.keys(rows[0]); const csv = [cols.join(','), ...rows.map(r => cols.map(c => `"${String(r[c] ?? '').replaceAll('"', '""')}"`).join(','))].join('\r\n')
+    const csv = resultadosCSV(rows)
     const blob = new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8;' })
     const href = URL.createObjectURL(blob)
     const a = document.createElement('a'); a.href=href; a.download=filename; a.click()

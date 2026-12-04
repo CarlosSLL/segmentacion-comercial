@@ -120,6 +120,27 @@ def recuperar(consulta, *, perfil, comparar_giros, similares, segmentacion, part
         contexto.agregar("Unidades registradas en el universo consultado", sum(f["cantidad"] for f in filas),
                          f"Los giros consultados suman {sum(f['cantidad'] for f in filas)} unidades en ese universo.")
         if tipo == "similares":
+            referencia = origen["referencia"]
+            nombre = referencia["nombre"]
+            cantidad, porcentaje = referencia["cantidad"], referencia["porcentaje"]
+            contexto.agregar("Municipio de referencia", nombre, f"El municipio de referencia es {nombre}.")
+            contexto.agregar("Giro SCIAN consultado", consulta.giros[0], f"La consulta usa el giro SCIAN {consulta.giros[0]}.")
+            contexto.agregar(f"Establecimientos del giro en {nombre}", cantidad,
+                             f"{nombre} registra {cantidad} establecimientos del giro.")
+            contexto.agregar(f"Participación municipal del giro (%) · {nombre}", porcentaje,
+                             f"El giro representa {porcentaje}% de las unidades registradas en {nombre}.")
+            contexto.agregar("Municipios comparables", len(filas),
+                             f"El nivel aplicado contiene {len(filas)} municipios comparables, excluyendo a {nombre}.")
+            sin_actividad = len(filas) - presentes
+            contexto.agregar("Comparables sin actividad registrada", sin_actividad,
+                             f"{sin_actividad} municipios comparables tienen cero establecimientos registrados del giro.")
+            filtro = consulta.filtro_actividad
+            etiquetas = {"con_actividad": "Con actividad", "todos": "Todos", "sin_actividad": "Sin actividad"}
+            contexto.agregar("Filtro aplicado", etiquetas[filtro], f"Se aplicó el filtro {etiquetas[filtro]}.")
+            if filtro != "todos":
+                filas = [fila for fila in filas if (fila["cantidad"] > 0) == (filtro == "con_actividad")]
+            contexto.agregar("Municipios que cumplen el filtro", len(filas),
+                             f"{len(filas)} municipios cumplen el filtro aplicado.")
             contexto.agregar("Nivel de similitud aplicado", origen["nivel_aplicado"],
                              f"La consulta usa el nivel {origen['nivel_aplicado']} del modelo.")
             contexto.agregar("Grupo K-Means de referencia", origen["grupo"],
@@ -131,9 +152,11 @@ def recuperar(consulta, *, perfil, comparar_giros, similares, segmentacion, part
                 contexto.limitaciones.append(origen["nota_nivel"])
         por_cantidad = sorted(filas, key=lambda f: (-f["cantidad"], f["clave"]))
         por_porcentaje = sorted(filas, key=lambda f: (-f["porcentaje"], -f["cantidad"], f["clave"]))
-        seleccion = {f["clave"]: f for f in [*origen["municipios"][:6], *por_cantidad[:6], *por_porcentaje[:6]]}
+        seleccion = {f["clave"]: f for f in [*por_cantidad[:6], *por_porcentaje[:6]]}
+        if tipo == "similares" and consulta.filtro_actividad == "todos":
+            seleccion.update({f["clave"]: f for f in [f for f in filas if f["cantidad"] == 0][:6]})
         filas_giros(contexto, seleccion.values())
-        contexto.limitaciones.append("El detalle incluye una selección de municipios con valores altos en cantidad o proporción. El DENUE no mide intensidad competitiva ni revela la causa de una ausencia de registros.")
+        contexto.limitaciones.append("El detalle muestra una selección de los municipios que cumplen el filtro, si corresponde. El DENUE no mide intensidad competitiva ni revela la causa de una ausencia de registros.")
     else:
         kmeans_en(contexto, origen, consulta)
     return contexto
