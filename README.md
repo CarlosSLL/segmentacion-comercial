@@ -127,9 +127,9 @@ segmentacion-comercial/
 ├── worker_denue.py                 # Comprobación e importación automatizada
 ├── entrenar_kmeans_puebla.py       # Modelo general
 ├── entrenar_subgrupos.py           # Modelo detallado
-├── auditar_calidad.py              # Auditoría del corte 4
-├── comparar_subgrupos.py           # Experimentos de subgrupos
-├── perfiles_especializacion.py     # Análisis de especializaciones por CLI
+├── auditar_calidad.py  # Lanzador de compatibilidad
+├── comparar_subgrupos.py  # Lanzador de compatibilidad
+├── perfiles_especializacion.py  # Lanzador de compatibilidad
 ├── esquema.sql                     # Esquema PostgreSQL principal
 ├── segmentacion_detallada.sql      # Tablas de segundo nivel
 ├── requirements-ia.txt             # Dependencias del asistente
@@ -140,6 +140,7 @@ segmentacion-comercial/
 ├── segmentacion-puebla-react/
 │   ├── src/                        # Interfaz y componentes React
 │   └── package.json
+├── scripts/analisis/               # Auditoría, experimentos y perfiles LQ
 ├── scripts/diagnosticos/           # Diagnósticos manuales de INEGI y S3
 ├── tests/                          # Pruebas automatizadas Python
 ├── ASISTENTE_IA.md                 # Diseño, límites y pruebas de IA
@@ -239,11 +240,13 @@ python -m unittest -v tests.test_similares
 Para verificar el corte 4 **sin guardar modelos ni alterar la base**:
 
 ```bash
-python auditar_calidad.py
+python -m scripts.analisis.auditar_calidad
 python entrenar_kmeans_puebla.py --corte 4 --verificar
 python entrenar_subgrupos.py --corte 4 --verificar
-python perfiles_especializacion.py --corte 4 --min-est 20 --min-pct 5 --min-lq 3
+python -m scripts.analisis.perfiles_especializacion --corte 4 --min-est 20 --min-pct 5 --min-lq 3
 ```
+
+Los comandos anteriores `python auditar_calidad.py`, `python comparar_subgrupos.py` y `python perfiles_especializacion.py` siguen disponibles como lanzadores. Consulta [herramientas de análisis](docs/MACHINE_LEARNING.md#herramientas-de-análisis-manual) para ver sus dependencias y efectos.
 
 Estas comprobaciones presuponen que el corte 4 ya existe y está publicado. Para probar el frontend:
 
