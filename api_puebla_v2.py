@@ -25,6 +25,7 @@ from asistente_datos import recuperar
 from asistente_ia import crear_router
 from ubicaciones_denue import leer_ubicaciones
 from denue_solicitud import solicitar
+from especializaciones import PARAMETROS_LQ, SQL_LQ, SUBSECTORES
 
 load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
 
@@ -148,6 +149,38 @@ def perfil(clave: str, corte_id: int | None = None, limite: int = Query(20, ge=1
             a["porcentaje"] = num(a["porcentaje"])
         return {"corte": corte, "municipio": {"clave": clave, "nombre": m["nombre"]},
                 "total_establecimientos": total, "actividades": actividades}
+
+
+@app.get("/api/v1/municipios/{clave}/especializaciones")
+def especializaciones(clave: str, corte_id: int | None = None):
+    validar_clave(clave)
+    with db() as conn, conn.cursor() as cur:
+        corte = corte_publicado(cur, corte_id)
+        cur.execute("SELECT nombre FROM municipios WHERE clave = %s", (clave,))
+        municipio = cur.fetchone()
+        if not municipio:
+            raise HTTPException(404, "Municipio no encontrado")
+        cur.execute(SQL_LQ, (
+            corte["id"], PARAMETROS_LQ["min_establecimientos"],
+            PARAMETROS_LQ["min_porcentaje_municipal"], PARAMETROS_LQ["min_lq"], clave, clave,
+        ))
+        resultados = []
+        for fila in cur.fetchall():
+            codigo = fila["subsector"]
+            resultados.append({
+                "subsector": codigo,
+                "descripcion": SUBSECTORES.get(codigo, f"Subsector {codigo} (sin etiqueta en SCIAN 2023)"),
+                "establecimientos": fila["establecimientos"],
+                "total_establecimientos_municipales": int(fila["total_establecimientos_municipales"]),
+                "porcentaje_municipal": num(fila["porcentaje_municipal"]),
+                "porcentaje_estatal": num(fila["porcentaje_estatal"]),
+                "lq": num(fila["lq"]),
+            })
+    return {
+        "municipio": {"clave": clave, "nombre": municipio["nombre"]},
+        "corte_id": corte["id"], "periodo": corte["periodo"],
+        "parametros": PARAMETROS_LQ, "especializaciones": resultados,
+    }
 
 
 @app.get("/api/v1/municipios/{clave}/ubicaciones")

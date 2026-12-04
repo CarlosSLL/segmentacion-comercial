@@ -102,12 +102,50 @@ function ProfilePage({ municipalities, cuts }) {
     <Panel title="Selecciona tu municipio" subtitle="Los datos se obtienen del corte seleccionado en PostgreSQL"><div className="filter-grid three"><Field label="Municipio"><MunicipalitySelect municipalities={municipalities} value={municipio} onChange={setMunicipio}/></Field><Field label="Corte disponible"><CutSelect cuts={cuts} value={corte} onChange={setCorte}/></Field><Field label="Número de actividades"><select value={limit} onChange={e => setLimit(e.target.value)}><option value="10">10 actividades</option><option value="20">20 actividades</option><option value="50">50 actividades</option><option value="100">100 actividades</option></select></Field></div></Panel>
     {query.loading ? <Loading/> : query.error ? <ErrorMessage message={query.error} onRetry={query.retry}/> : data && <>
       <div className="inline-metrics"><div><span>Municipio</span><strong>{data.municipio?.nombre}</strong></div><div><span>Establecimientos</span><strong>{number(data.total_establecimientos)}</strong></div><div><span>Periodo consultado</span><strong>{data.corte?.periodo}</strong></div></div>
+      <MunicipalSpecializations key={data.municipio.clave + ":" + data.corte.id}
+        clave={data.municipio.clave} corte={data.corte.id}/>
       <MunicipalMap key={data.municipio.clave + ":" + data.corte.id} clave={data.municipio.clave} corte={data.corte.id}/>
       <div className="two-column profile-columns"><Panel title="Actividades predominantes" subtitle="Cantidad de establecimientos registrados"><ProfileBars activities={data.actividades || []} limit={10}/></Panel><Panel title="Detalle por clase SCIAN" subtitle="Ordenado por número de establecimientos"><div className="table-scroll"><table className="data-table"><thead><tr><th>Clase / actividad</th><th className="numeric">Cantidad</th><th className="numeric">%</th></tr></thead><tbody>{(data.actividades || []).map(a => <tr key={a.codigo_scian}><td><span className="table-code">{a.codigo_scian}</span><br/>{a.descripcion}</td><td className="numeric bold-number">{number(a.cantidad)}</td><td className="numeric">{pct(a.porcentaje)}</td></tr>)}</tbody></table></div></Panel></div>
       <AsistenteIA key={data.municipio.clave} municipalities={municipalities}
         filtros={{ tipo: 'perfil', municipio: data.municipio.clave, corte_id: data.corte.id, limite: Number(limit) }}/>
     </>}
   </>
+}
+
+const formatoLq = new Intl.NumberFormat('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+function MunicipalSpecializations({ clave, corte }) {
+  const query = useQuery('/api/v1/municipios/' + clave + '/especializaciones', { corte_id: corte })
+  const data = query.data
+  const criterios = data?.parametros
+  const subtitulo = criterios && [
+    'Mínimo ' + number(criterios.min_establecimientos) + ' establecimientos',
+    pct(criterios.min_porcentaje_municipal) + ' o más del total municipal',
+    'LQ de ' + number(criterios.min_lq) + ' o más',
+  ].join(' · ')
+
+  return <Panel title="Especializaciones económicas" subtitle={subtitulo}>
+    {query.loading ? <Loading text="Consultando especializaciones…"/> :
+      query.error ? <ErrorMessage message={query.error} onRetry={query.retry}/> :
+      data?.especializaciones.length ? <>
+        <div className="table-scroll"><table className="data-table">
+          <thead><tr>
+            <th scope="col">Subsector SCIAN</th><th scope="col" className="numeric">Establecimientos</th>
+            <th scope="col" className="numeric">% municipal</th><th scope="col" className="numeric">% estatal</th>
+            <th scope="col" className="numeric" aria-sort="descending">LQ</th>
+          </tr></thead>
+          <tbody>{data.especializaciones.map(fila => <tr key={fila.subsector}>
+            <td><span className="table-code">{fila.subsector}</span><br/>{fila.descripcion}</td>
+            <td className="numeric">{number(fila.establecimientos)} de {number(fila.total_establecimientos_municipales)}</td>
+            <td className="numeric">{pct(fila.porcentaje_municipal)}</td>
+            <td className="numeric">{pct(fila.porcentaje_estatal)}</td>
+            <td className="numeric bold-number">{formatoLq.format(fila.lq)}</td>
+          </tr>)}</tbody>
+        </table></div>
+        <p className="small-muted">El LQ indica cuántas veces la participación del subsector en el municipio supera su participación en Puebla.</p>
+      </> : <Empty title="Sin especializaciones para este corte"
+        description="Ningún subsector del municipio cumple los tres criterios de especialización."/>}
+  </Panel>
 }
 
 function MunicipalMap({ clave, corte }) {

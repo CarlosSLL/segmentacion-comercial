@@ -67,3 +67,12 @@ El endpoint de similares conserva los comparables completos y agrega `referencia
 - `python -m unittest discover -v` desde la raíz del repositorio. Pasaron 17 pruebas, con servicios simulados y comprobación del cálculo de indicadores en SQL local.
 - `node --test test-similares.js` desde esta carpeta. Pasaron 3 pruebas de filtros, orden y CSV.
 - `npm run build` desde esta carpeta. Compiló correctamente.
+
+
+## Especializaciones económicas
+
+En Perfil municipal, la tabla de especializaciones usa el mismo corte publicado que el perfil. El endpoint `GET /api/v1/municipios/{clave}/especializaciones?corte_id=4` usa el corte publicado más reciente si se omite el identificador. Devuelve la procedencia, los umbrales y la lista de subsectores ordenada por LQ descendente. Si el municipio no cumple los criterios, la lista está vacía.
+
+La consulta agrupa las clases SCIAN por sus primeros tres dígitos sumando cantidades. Divide la participación municipal del subsector entre la participación del mismo subsector en todo Puebla, usando el mismo corte. Los tres umbrales se aplican antes de presentar resultados redondeados. Los nombres corresponden a la estructura SCIAN México 2023; si un código de otro catálogo no tiene equivalente, se muestra su código con un aviso. [Estructura SCIAN México 2023 del INEGI](https://www.inegi.org.mx/contenidos/app/scian/estructura2023.pdf)
+
+El LQ mide concentración relativa de establecimientos registrados. Su cálculo es de solo lectura y no cambia la agrupación K-Means. El análisis de línea de comandos comparte la consulta y conserva sus parámetros previos.
