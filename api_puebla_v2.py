@@ -251,6 +251,21 @@ def similares(clave: str, giro: str, corte_id: int | None = None,
             if nivel_aplicado != 'detallado':
                 nota_nivel = 'Este grupo todavía no tiene un submodelo entrenado; se usa el grupo general.'
 
+        cur.execute("""
+            SELECT m.nombre,
+                   COALESCE(SUM(i.cantidad) FILTER (WHERE i.codigo_scian=%s),0) AS cantidad,
+                   COALESCE(ROUND(
+                       100.0 * SUM(i.cantidad) FILTER (WHERE i.codigo_scian=%s)
+                       / NULLIF(SUM(i.cantidad),0), 4
+                   ),0) AS porcentaje
+            FROM municipios m
+            LEFT JOIN indicadores_municipales i ON i.clave_municipio=m.clave AND i.corte_id=%s
+            WHERE m.clave=%s
+            GROUP BY m.nombre
+        """, (giro, giro, corte["id"], clave))
+        referencia = cur.fetchone()
+        referencia["porcentaje"] = num(referencia["porcentaje"])
+
         if nivel_aplicado == 'detallado':
             cur.execute("""
                 SELECT m.clave, m.nombre AS municipio,
@@ -288,6 +303,7 @@ def similares(clave: str, giro: str, corte_id: int | None = None,
             'subgrupo': subgrupo, 'submodelo_id': submodelo_id,
             'nivel_solicitado': nivel, 'nivel_aplicado': nivel_aplicado,
             'nota_nivel': nota_nivel, 'municipio_referencia': clave,
+            'referencia': referencia,
             'giro': giro, 'hay_competidores': hay,
             'mensaje': None if hay else 'Los demás municipios del grupo no registran establecimientos de este giro',
             'municipios': datos,

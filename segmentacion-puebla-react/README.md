@@ -55,3 +55,15 @@ GET /api/v1/municipios/{clave}/ubicaciones?corte_id=4
 GET /api/v1/nichos?giros=461110&orden=porcentaje
 GET /api/v1/municipios/{clave}/similares?giro=461110
 ```
+
+## Municipios similares
+
+El resultado distingue el total de comparables del grupo o subgrupo, excluyendo al municipio de referencia, y el número de municipios que cumple el filtro. La pantalla inicia con los municipios con actividad registrada. La tabla y el CSV comparten el filtro y el orden, y el asistente recibe el filtro junto con los conteos de todo el grupo.
+
+El endpoint de similares conserva los comparables completos y agrega `referencia` con nombre, cantidad del giro y porcentaje sobre el total municipal del mismo corte. Cuando faltan registros del giro o el total municipal es cero, el indicador correspondiente devuelve cero. La ausencia de establecimientos registrados puede motivar una investigación, pero no demuestra demanda.
+
+### Verificación
+
+- `python -m unittest discover -v` desde la raíz del repositorio. Pasaron 17 pruebas, con servicios simulados y comprobación del cálculo de indicadores en SQL local.
+- `node --test test-similares.js` desde esta carpeta. Pasaron 3 pruebas de filtros, orden y CSV.
+- `npm run build` desde esta carpeta. Compiló correctamente.

@@ -54,6 +54,7 @@ class Consulta(BaseModel):
     municipio_comparar: Municipio | None = None
     giros: list[Giro] = Field(default_factory=list, max_length=30)
     orden: Literal["cantidad", "porcentaje"] = "cantidad"
+    filtro_actividad: Literal["con_actividad", "todos", "sin_actividad"] = "todos"
     nivel: Literal["general", "detallado"] = "detallado"
     grupo: int | None = Field(default=None, ge=0)
     subgrupo: int | None = Field(default=None, ge=0)
@@ -64,7 +65,7 @@ class Consulta(BaseModel):
         campos = {
             "perfil": {"municipio", "limite"}, "comparacion": {"municipio", "municipio_comparar", "limite"},
             "nichos": {"giros", "orden"}, "competencia": {"giros", "orden"},
-            "similares": {"municipio", "giros", "nivel"}, "kmeans": {"grupo", "subgrupo"},
+            "similares": {"municipio", "giros", "nivel", "filtro_actividad", "orden"}, "kmeans": {"grupo", "subgrupo"},
         }
         if self.model_fields_set - campos[self.tipo] - {"tipo", "corte_id", "pregunta"}:
             raise ValueError("Hay filtros que no corresponden al tipo de análisis.")
