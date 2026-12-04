@@ -17,6 +17,8 @@ import re
 from urllib.parse import urlparse
 
 import boto3
+
+from denue_bloqueo import bloqueo_importacion
 import importar_denue as denue
 import psycopg
 
@@ -200,6 +202,8 @@ def lectura_corte(conexion, corte_id):
         fila = cur.fetchone()
     if not fila:
         raise ValueError('No existe ese corte')
+    if fila[3] and fila[3].partition("://")[2].partition("/")[2].startswith("raw/denue/ediciones/"):
+        raise ValueError("Los cortes del worker se recuperan con worker_denue.py")
     if fila[2] == 'publicado':
         raise ValueError('No se modifica un corte publicado')
     if not fila[3] or not fila[3].startswith(f's3://{denue.BUCKET}/'):
@@ -295,7 +299,8 @@ def main():
     if args.probar:
         probar(args.probar)
     else:
-        reanudar(args.reanudar)
+        with bloqueo_importacion():
+            reanudar(args.reanudar)
 
 
 if __name__ == '__main__':

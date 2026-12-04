@@ -24,6 +24,8 @@ from dotenv import load_dotenv
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from denue_bloqueo import bloqueo_importacion
+
 load_dotenv(override=True)
 TOKEN = os.getenv("DENUE_TOKEN", "").strip()
 BUCKET = os.getenv("S3_BUCKET", "").strip()
@@ -34,6 +36,19 @@ DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
 BASE = "https://www.inegi.org.mx/app/api/denue/v1/consulta"
 PAGINA = 100  # Tamaño probado con Acajete
 PAUSA = 0.3  # Trato conservador al servicio público
+
+
+class ErrorConsultaDenue(RuntimeError):
+    def __init__(self, mensaje, transitorio):
+        super().__init__(mensaje)
+        self.transitorio = transitorio
+
+
+def consulta_transitoria(exc):
+    if isinstance(exc, requests.HTTPError):
+        return exc.response is not None and exc.response.status_code in {408, 429, 500, 502, 503, 504}
+    return isinstance(exc, (requests.ConnectionError, requests.Timeout, requests.exceptions.RetryError,
+                            requests.exceptions.ChunkedEncodingError))
 
 
 def sesion_http():
@@ -58,9 +73,10 @@ def api(s, *partes):
         r.raise_for_status()
         datos = r.json()
     except (requests.RequestException, ValueError) as exc:
-        raise RuntimeError(
+        raise ErrorConsultaDenue(
             f"No se pudo consultar DENUE ({type(exc).__name__}); "
-            "revisa la red, el token y el estado del servicio."
+            "revisa la red, el token y el estado del servicio.",
+            consulta_transitoria(exc),
         ) from None
     if not isinstance(datos, list):
         raise RuntimeError(
@@ -161,7 +177,7 @@ def guardar_json(s3, prefijo, nombre, datos):
     return ruta
 
 
-def registrar_corte(con, periodo, ruta_base):
+def registrar_corte(con, periodo, ruta_base, *, url_fuente=BASE + "/BuscarAreaAct"):
     with con.transaction():
         with con.cursor() as cur:
             cur.execute(
@@ -179,7 +195,7 @@ def registrar_corte(con, periodo, ruta_base):
                 """INSERT INTO cortes_denue
                    (periodo, revision, url_fuente, ruta_s3, estado)
                    VALUES (%s,%s,%s,%s,'procesando') RETURNING id""",
-                (periodo, revision, BASE + "/BuscarAreaAct", f"s3://{BUCKET}/{ruta_base}/rev-{revision}"),
+                (periodo, revision, url_fuente, f"s3://{BUCKET}/{ruta_base}/rev-{revision}"),
             )
             cid = cur.fetchone()[0]
             cur.execute(
@@ -248,28 +264,32 @@ def importar_municipio(s, s3, con, corte_id, prefijo, municipio):
     return recibidos
 
 
+def preparar_indicadores(con, corte_id):
+    with con.cursor() as cur:
+        cur.execute(
+            """WITH cuenta AS (
+                   SELECT clave_municipio, codigo_scian, COUNT(*)::integer AS cantidad
+                   FROM establecimientos_corte WHERE corte_id=%s
+                   GROUP BY clave_municipio, codigo_scian
+               ), total AS (
+                   SELECT clave_municipio, SUM(cantidad) AS n
+                   FROM cuenta GROUP BY clave_municipio
+               )
+               INSERT INTO indicadores_municipales
+               (corte_id,clave_municipio,codigo_scian,cantidad,porcentaje)
+               SELECT %s, c.clave_municipio, c.codigo_scian, c.cantidad,
+                      ROUND((100.0*c.cantidad/t.n)::numeric, 4)
+               FROM cuenta c JOIN total t USING(clave_municipio)
+               ON CONFLICT(corte_id,clave_municipio,codigo_scian) DO UPDATE
+               SET cantidad=EXCLUDED.cantidad, porcentaje=EXCLUDED.porcentaje""",
+            (corte_id, corte_id),
+        )
+
+
 def publicar(con, corte_id):
-    # Publicar solamente tras validar los 217 municipios.
     with con.transaction():
+        preparar_indicadores(con, corte_id)
         with con.cursor() as cur:
-            cur.execute(
-                """WITH cuenta AS (
-                       SELECT clave_municipio, codigo_scian, COUNT(*)::integer AS cantidad
-                       FROM establecimientos_corte WHERE corte_id=%s
-                       GROUP BY clave_municipio, codigo_scian
-                   ), total AS (
-                       SELECT clave_municipio, SUM(cantidad) AS n
-                       FROM cuenta GROUP BY clave_municipio
-                   )
-                   INSERT INTO indicadores_municipales
-                   (corte_id,clave_municipio,codigo_scian,cantidad,porcentaje)
-                   SELECT %s, c.clave_municipio, c.codigo_scian, c.cantidad,
-                          ROUND((100.0*c.cantidad/t.n)::numeric, 4)
-                   FROM cuenta c JOIN total t USING(clave_municipio)
-                   ON CONFLICT(corte_id,clave_municipio,codigo_scian) DO UPDATE
-                   SET cantidad=EXCLUDED.cantidad, porcentaje=EXCLUDED.porcentaje""",
-                (corte_id, corte_id),
-            )
             cur.execute("UPDATE cortes_denue SET estado='publicado' WHERE id=%s", (corte_id,))
             cur.execute(
                 """UPDATE importaciones_log SET estado='completado', fecha_fin=NOW(),
@@ -279,10 +299,16 @@ def publicar(con, corte_id):
             )
 
 
-def marcar_error(con, corte_id, error):
+def marcar_error(con, corte_id, error, *, solo_procesando=False):
     with con.transaction():
         with con.cursor() as cur:
-            cur.execute("UPDATE cortes_denue SET estado='error' WHERE id=%s", (corte_id,))
+            cur.execute(
+                """UPDATE cortes_denue SET estado='error'
+                   WHERE id=%s AND (NOT %s OR estado='procesando')""",
+                (corte_id, solo_procesando),
+            )
+            if cur.rowcount != 1:
+                return
             cur.execute(
                 """UPDATE importaciones_log SET estado='error', fecha_fin=NOW(), mensaje=%s
                    WHERE corte_id=%s AND estado='iniciado'""",
@@ -344,7 +370,8 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        with bloqueo_importacion():
+            main()
     except Exception as exc:
         # No se imprimen direcciones de solicitud ni credenciales.
         print(f"ERROR {type(exc).__name__}: {str(exc).replace(TOKEN, '[OCULTO]')[:300]}")

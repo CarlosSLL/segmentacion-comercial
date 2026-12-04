@@ -16,6 +16,7 @@ import json
 import os
 import uuid
 from collections import Counter
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -39,6 +40,7 @@ def conexion():
         raise RuntimeError('Falta DB_PASSWORD en .env')
     return psycopg.connect(
         host=os.getenv('DB_HOST', '127.0.0.1'),
+        port=int(os.getenv('DB_PORT', '5432')),
         dbname=os.getenv('DB_NAME', 'segmentacion_puebla'),
         user=os.getenv('DB_USER', 'denue_app'),
         password=password,
@@ -61,16 +63,16 @@ def sector_scian(codigo):
     return prefijo
 
 
-def cargar_y_validar(corte_id):
-    with conexion() as conn:
+def cargar_y_validar(corte_id, *, conn=None, estado_requerido='publicado'):
+    with (conexion() if conn is None else nullcontext(conn)) as conn:
         with conn.cursor() as cur:
             cur.execute('SELECT periodo, estado FROM cortes_denue WHERE id = %s', (corte_id,))
             corte = cur.fetchone()
             if corte is None:
                 raise ValueError(f'No existe el corte {corte_id}')
             periodo, estado = corte
-            if estado != 'publicado':
-                raise ValueError(f'El corte {corte_id} no esta publicado (estado={estado})')
+            if estado != estado_requerido:
+                raise ValueError(f'El corte {corte_id} no esta en estado {estado_requerido} (estado={estado})')
 
             cur.execute('SELECT clave, nombre FROM municipios ORDER BY clave')
             municipios = [(c.strip(), nombre) for c, nombre in cur.fetchall()]
@@ -173,7 +175,7 @@ def mostrar_grupos(municipios, sectores, X, labels):
         print(f'  Grupo {numero}: {len(subset)} municipios | {texto}')
 
 
-def guardar(corte_id, municipios, sectores, X, periodo, k, score, modelo, labels):
+def guardar(corte_id, municipios, sectores, X, periodo, k, score, modelo, labels, *, conn=None, estado_requerido='publicado'):
     bucket = os.getenv('S3_BUCKET', '').strip()
     if not bucket:
         raise RuntimeError('Falta S3_BUCKET en .env')
@@ -198,12 +200,12 @@ def guardar(corte_id, municipios, sectores, X, periodo, k, score, modelo, labels
     s3 = boto3.client('s3')
 
     # La transaccion evita publicar un modelo parcial en PostgreSQL.
-    with conexion() as conn:
+    with (conexion() if conn is None else nullcontext(conn)) as conn:
         with conn.cursor() as cur:
             cur.execute('SELECT pg_advisory_xact_lock(%s, %s)', (874211, corte_id))
             cur.execute('SELECT estado FROM cortes_denue WHERE id = %s', (corte_id,))
-            if cur.fetchone() != ('publicado',):
-                raise ValueError('El corte dejo de estar publicado')
+            if cur.fetchone() != (estado_requerido,):
+                raise ValueError('El estado del corte cambio durante el entrenamiento')
             cur.execute('SELECT COALESCE(MAX(version), 0) + 1 FROM modelos_ml WHERE corte_id = %s', (corte_id,))
             version = cur.fetchone()[0]
             cur.execute('''

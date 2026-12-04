@@ -1,5 +1,6 @@
 import sqlite3
 import unittest
+from contextlib import closing
 from unittest.mock import Mock, patch
 
 import api_puebla_v2 as api
@@ -9,7 +10,7 @@ from asistente_ia import Consulta
 
 class SimilaresTest(unittest.TestCase):
     def test_sql_indicadores_referencia_en_el_mismo_corte(self):
-        with sqlite3.connect(":memory:") as con:
+        with closing(sqlite3.connect(":memory:")) as con:
             con.row_factory = sqlite3.Row
             con.executescript("""
                 CREATE TABLE municipios (clave TEXT, nombre TEXT);
