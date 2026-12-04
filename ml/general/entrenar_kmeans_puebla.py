@@ -32,7 +32,7 @@ from dotenv import load_dotenv
 from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
 
-# Lee exclusivamente el .env de la carpeta donde esta este archivo.
+# Carga el .env de la raíz del repositorio, sin depender del directorio de trabajo.
 load_dotenv(Path(__file__).resolve().parents[2] / '.env', override=True)
 
 
