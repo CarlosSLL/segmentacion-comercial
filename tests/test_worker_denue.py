@@ -106,8 +106,11 @@ class WorkerDenueTest(unittest.TestCase):
             """Proporciona una operación simulada con datos de prueba controlados."""
             return [(clave, "Muestra", clave, "461110", "Abarrotes")], [], [{"Id": clave}]
 
-        with patch.object(worker, "extraer_municipio", side_effect=municipio) as extraer, \
-                patch.object(worker, "entrenar_y_publicar") as publicar:
+        with (
+            patch.object(worker, "extraer_municipio", side_effect=municipio) as extraer,
+            patch.object(worker, "entrenar_y_publicar") as publicar,
+            patch.object(worker.denue, "guardar_json", wraps=worker.denue.guardar_json) as escritor,
+        ):
             self.assertEqual(worker.actualizar(self.con, self.sesion, self.resultado), "publicado")
         self.assertEqual(self.resultado["edicion_referencia"], "2026-05")
         self.assertEqual(self.resultado["corte_id"], 10)
@@ -115,6 +118,9 @@ class WorkerDenueTest(unittest.TestCase):
         fecha = self.resultado["captura_iniciada_utc"][:10].replace("-", "")
         prefijo = f"raw/denue/ediciones/2026-05/capturas/{fecha}/rev-1"
         self.assertEqual([llamada.args[1] for llamada in extraer.call_args_list], self.municipios)
+        self.assertEqual(escritor.call_count, 435)
+        self.assertEqual(escritor.call_args_list[0].args, (self.s3, prefijo, "21001/cuantificar", []))
+        self.assertEqual(escritor.call_args.args[:3], (self.s3, prefijo, "captura"))
         self.assertEqual(self.s3.put_object.call_count, 436)
         self.s3.put_object.assert_any_call(
             Bucket="bucket-simulado", Key=f"{prefijo}/metodologia.pdf",

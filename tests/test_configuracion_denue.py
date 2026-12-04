@@ -19,8 +19,13 @@ class ConfiguracionDenueTest(unittest.TestCase):
             externa = Path(carpeta) / "otro-directorio"
             raiz.mkdir()
             externa.mkdir()
-            for nombre in ("importar_denue.py", "denue_bloqueo.py"):
-                shutil.copyfile(RAIZ / nombre, raiz / nombre)
+            for nombre in (
+                "importar_denue.py", "denue_bloqueo.py", "denue/__init__.py",
+                "denue/persistencia/__init__.py", "denue/persistencia/s3.py",
+            ):
+                destino = raiz / nombre
+                destino.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(RAIZ / nombre, destino)
             (raiz / ".env").write_text("DENUE_TOKEN=token-raiz\nS3_BUCKET=bucket-raiz\n", encoding="utf-8")
             (externa / ".env").write_text("DENUE_TOKEN=token-externo\n", encoding="utf-8")
             entorno = {

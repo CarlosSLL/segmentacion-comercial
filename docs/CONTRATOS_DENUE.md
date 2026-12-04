@@ -29,6 +29,12 @@ Usa `from denue.extraccion import extraer_municipio` para código nuevo. El scri
 - El worker exige 217 claves distintas del catálogo, recorre esas claves y rechaza una captura municipal vacía. Antes de entrenar, contrasta el conteo acumulado con PostgreSQL y exige 217 municipios distintos dentro del corte. La selección se basa en el catálogo de la base, sin una segunda lista canónica dentro del worker.
 - La clave primaria `(corte_id, id_denue)` rechaza duplicados entre municipios durante la inserción automática y revierte el lote municipal. La importación manual y la recuperación tienen operaciones propias de actualización o sustitución. Sus reglas de escritura deben conservarse al separar la persistencia.
 
+## Persistencia JSON en S3
+
+El worker y los scripts de recuperación conservan `importar_denue.guardar_json(s3, prefijo, nombre, datos)`. La función lee `importar_denue.BUCKET` en cada llamada y delega en [`denue/persistencia/s3.py`](../denue/persistencia/s3.py), que recibe el cliente y el bucket explícitamente.
+
+El escritor devuelve `<prefijo>/<nombre>.json.gz` y usa JSON compacto con Unicode sin escapar, codificación UTF-8 y compresión gzip. Envía `ContentType=application/json` y `ContentEncoding=gzip`. Las excepciones de `put_object` llegan al llamador. La escritura del PDF metodológico sigue a cargo del worker.
+
 ## Entorno y disparadores
 
 - El importador carga `.env` al importarse con `load_dotenv(override=True)`. En una importación normal, la búsqueda implícita parte del archivo del importador. Con un lanzamiento mediante `python -c`, python-dotenv puede buscar desde el directorio de trabajo, como se verifica con la versión instalada durante esta fase. FastAPI y los entrenadores construyen explícitamente la ruta al `.env` de la raíz a partir de `__file__` y también permiten que sus valores sobrescriban el entorno.

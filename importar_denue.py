@@ -12,8 +12,6 @@ No descarga ni sustituye los archivos históricos oficiales del INEGI.
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
-import gzip
-import json
 import os
 import re
 import time
@@ -26,6 +24,7 @@ from dotenv import load_dotenv
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from denue.persistencia.s3 import guardar_json as guardar_json_s3
 from denue_bloqueo import bloqueo_importacion
 
 load_dotenv(override=True)
@@ -175,16 +174,8 @@ def verificar_fila(f, municipio, ids):
 
 
 def guardar_json(s3, prefijo, nombre, datos):
-    """Serializa y comprime el contenido original y lo escribe en el prefijo del corte en S3."""
-    ruta = f"{prefijo}/{nombre}.json.gz"
-    contenido = gzip.compress(
-        json.dumps(datos, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    )
-    s3.put_object(
-        Bucket=BUCKET, Key=ruta, Body=contenido,
-        ContentType="application/json", ContentEncoding="gzip",
-    )
-    return ruta
+    """Guarda JSON comprimido en el bucket configurado por el importador."""
+    return guardar_json_s3(s3, BUCKET, prefijo, nombre, datos)
 
 
 def registrar_corte(con, periodo, ruta_base, *, url_fuente=BASE + "/BuscarAreaAct"):

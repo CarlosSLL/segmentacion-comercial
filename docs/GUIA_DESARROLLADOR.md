@@ -18,6 +18,8 @@ Un **corte** identifica los datos que corresponden a una captura. Una **clase SC
 | Worker o ingesta | `worker_denue.py`, `denue/extraccion.py`, [Contratos DENUE](CONTRATOS_DENUE.md) | Usa simulaciones y verifica que el último corte publicado siga accesible ante fallos. |
 
 Para código nuevo, importa `extraer_municipio` desde `denue.extraccion`. La importación histórica desde `reanudar_denue_jerarquia_corregida` apunta a la misma función, y el script de raíz conserva las opciones `--probar` y `--reanudar`. Comprueba la extracción con `python -m unittest tests.test_extraccion_denue -v`.
+
+Para el archivado JSON, usa `importar_denue.guardar_json` en los flujos que ya dependen de su bucket. Si el cliente y el bucket se reciben como argumentos, el escritor está en `denue.persistencia.s3`. Ejecuta `python -m unittest tests.test_persistencia_denue_s3 -v` para verificar el formato y la compatibilidad con clientes simulados.
 | Descripción de grupos | [Machine learning](MACHINE_LEARNING.md) | Busca las implementaciones en `ml/general/` y `ml/subgrupos/`. Empieza con `--help` y reserva `--verificar` para un entorno aprobado. |
 | IA | `asistente_datos.py` y `asistente_ia.py`, [guía Gemini](../ASISTENTE_IA.md) | Usa mocks. Los datos citados deben existir en el contexto. |
 
