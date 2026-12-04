@@ -140,13 +140,14 @@ segmentacion-comercial/
 ├── segmentacion-puebla-react/
 │   ├── src/                        # Interfaz y componentes React
 │   └── package.json
+├── scripts/diagnosticos/           # Diagnósticos manuales de INEGI y S3
 ├── tests/                          # Pruebas automatizadas Python
 ├── ASISTENTE_IA.md                 # Diseño, límites y pruebas de IA
 ├── CRISP_DM_Segmentacion_Comercial_Puebla.md
 └── README.md
 ```
 
-También permanecen scripts históricos/de diagnóstico para investigar importaciones y paginación. No todos están destinados a ejecutarse en producción.
+Las utilidades trasladadas a [scripts/diagnosticos/](scripts/diagnosticos/) se ejecutan manualmente. Consulta sus [dependencias y efectos](docs/GUIA_DESARROLLADOR.md#herramientas-manuales-de-diagnóstico). Otros scripts históricos de importación y recuperación permanecen en la raíz. No todos están destinados a ejecutarse en producción.
 
 ## 5. Requisitos e instalación de desarrollo
 

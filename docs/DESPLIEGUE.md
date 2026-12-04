@@ -18,6 +18,8 @@ npm run build
 
 En desarrollo, usa `uvicorn api_puebla_v2:app --host 127.0.0.1 --port 8000` desde la raíz y `npm run dev` en el frontend. Node debe cumplir los requisitos de Vite 7 de [README](../README.md#5-requisitos-e-instalación-de-desarrollo). Levantar una base nueva y crear el esquema son operaciones separadas. Consulta [Base de datos](BASE_DATOS.md) antes de aplicar DDL en una base de desarrollo o usar datos autorizados.
 
+Las utilidades de [diagnóstico manual](GUIA_DESARROLLADOR.md#herramientas-manuales-de-diagnóstico) se ejecutan desde la raíz bajo `scripts/diagnosticos/`. Quedan fuera de la instalación y de las unidades systemd. La herramienta de S3 escribe un objeto de prueba y requiere una decisión operativa independiente.
+
 ## Variables y límites
 
 | Variable | Uso |

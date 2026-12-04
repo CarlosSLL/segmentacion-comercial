@@ -22,4 +22,4 @@ systemctl list-timers denue-worker.timer
 journalctl -u denue-worker.service -n 50 --no-pager
 ```
 
-Los scripts manuales de recuperación pueden escribir en PostgreSQL y S3. Distingue `--probar` (extracción de diagnóstico) de `--reanudar`, y `--verificar` de `--entrenar`. `probar_s3.py` también escribe un objeto. Evita copiar valores de credenciales o cadenas de conexión completas a tickets y logs.
+Los scripts manuales de recuperación pueden escribir en PostgreSQL y S3. Distingue `--probar` (extracción de diagnóstico) de `--reanudar`, y `--verificar` de `--entrenar`. [`scripts/diagnosticos/probar_s3.py`](../scripts/diagnosticos/probar_s3.py) también escribe un objeto. Para revisar el token DENUE o la paginación, consulta las [herramientas manuales](GUIA_DESARROLLADOR.md#herramientas-manuales-de-diagnóstico). Evita copiar valores de credenciales o cadenas de conexión completas a tickets y logs.

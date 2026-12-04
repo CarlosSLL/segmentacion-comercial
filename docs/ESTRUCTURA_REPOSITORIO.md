@@ -35,10 +35,10 @@ Los JSON estrictos se describen aquí porque no admiten comentarios. El lockfile
 | [importar_municipios.py](../importar_municipios.py) | Carga por upsert del catálogo geográfico de Puebla. |
 | [perfiles_especializacion.py](../perfiles_especializacion.py) | CLI de solo lectura para consultar LQ con umbrales configurables. |
 | [probar_clase_sin_paginacion.py](../probar_clase_sin_paginacion.py) | Diagnóstico de una clase con consulta completa y validación de IDs. |
-| [probar_denue.py](../probar_denue.py) | Utilidad interactiva para explorar la API DENUE. |
+| [scripts/diagnosticos/probar_denue.py](../scripts/diagnosticos/probar_denue.py) | Utilidad interactiva para explorar la API DENUE. |
 | [probar_denue.py.save](../probar_denue.py.save) | Respaldo histórico de utilería interactiva. Se conserva sin editar y queda fuera de los comandos de instalación y las pruebas. |
-| [probar_paginacion.py](../probar_paginacion.py) | Compara rangos e IDs con el total esperado de INEGI. |
-| [probar_s3.py](../probar_s3.py) | Diagnóstico AWS que escribe y lee un objeto de prueba. |
+| [scripts/diagnosticos/probar_paginacion.py](../scripts/diagnosticos/probar_paginacion.py) | Compara rangos e IDs con el total esperado de INEGI. |
+| [scripts/diagnosticos/probar_s3.py](../scripts/diagnosticos/probar_s3.py) | Diagnóstico AWS que escribe y lee un objeto de prueba. |
 | [reanudar_denue.py](../reanudar_denue.py) | Recuperación histórica con particiones SCIAN y páginas filtradas. |
 | [reanudar_denue_jerarquia_corregida.py](../reanudar_denue_jerarquia_corregida.py) | Recuperación jerárquica y función de extracción reutilizada por el worker. |
 | [reanudar_denue_sin_paginacion.py](../reanudar_denue_sin_paginacion.py) | Recuperación histórica con bloque completo. |
@@ -69,7 +69,7 @@ Los JSON estrictos se describen aquí porque no admiten comentarios. El lockfile
 | [tests/test_ubicaciones_denue.py](../tests/test_ubicaciones_denue.py) | Lectura de objetos S3, formatos y coordenadas simuladas. |
 | [tests/test_worker_denue.py](../tests/test_worker_denue.py) | Cortes, candado, reintentos, expiración AWS y señal ASGI simulados. |
 | [ubicaciones_denue.py](../ubicaciones_denue.py) | Lee archivos originales para extraer coordenadas válidas del municipio. |
-| [verificar_token.py](../verificar_token.py) | Diagnóstico interactivo de credencial INEGI. |
+| [scripts/diagnosticos/verificar_token.py](../scripts/diagnosticos/verificar_token.py) | Diagnóstico interactivo de credencial INEGI. |
 | [worker_denue.py](../worker_denue.py) | Orquesta comprobaciones, captura, validación, almacenamiento y publicación. |
 | [docs/GUIA_DESARROLLADOR.md](../docs/GUIA_DESARROLLADOR.md) | Orientación para nuevos colaboradores. |
 | [docs/ARQUITECTURA.md](../docs/ARQUITECTURA.md) | Componentes, dependencias y React. |
