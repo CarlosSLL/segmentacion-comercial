@@ -16,7 +16,7 @@ Un **corte** identifica los datos que corresponden a una captura. Una **clase SC
 | Consulta o contrato | `api_puebla_v2.py`, [API](API.md) | Agrega una prueba del endpoint con datos controlados. Conserva la resolución del corte. |
 | Pantalla, filtro o CSV | `segmentacion-puebla-react/src/`, [Frontend](ARQUITECTURA.md#frontend) | Ejecuta Node tests y build. Comprueba cargas, listas vacías y errores. |
 | Worker o ingesta | `worker_denue.py`, [Flujo DENUE](FLUJO_DATOS.md) | Usa simulaciones y verifica que el último corte publicado siga accesible ante fallos. |
-| Descripción de grupos | [Machine learning](MACHINE_LEARNING.md) | Empieza con los modos de verificación en un entorno aprobado. |
+| Descripción de grupos | [Machine learning](MACHINE_LEARNING.md) | Busca las implementaciones en `ml/general/` y `ml/subgrupos/`. Empieza con `--help` y reserva `--verificar` para un entorno aprobado. |
 | IA | `asistente_datos.py` y `asistente_ia.py`, [guía Gemini](../ASISTENTE_IA.md) | Usa mocks. Los datos citados deben existir en el contexto. |
 
 La suite local usa dobles de INEGI, S3 y Gemini, además de SQLite en memoria para ciertos cálculos SQL. Los scripts de nombre `probar_*` son diagnósticos manuales. Revisa el inventario antes de ejecutarlos.

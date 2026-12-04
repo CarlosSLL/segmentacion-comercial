@@ -125,8 +125,11 @@ segmentacion-comercial/
 ├── importar_denue.py               # Importación de establecimientos
 ├── importar_municipios.py          # Catálogo de municipios de Puebla
 ├── worker_denue.py                 # Comprobación e importación automatizada
-├── entrenar_kmeans_puebla.py       # Modelo general
-├── entrenar_subgrupos.py           # Modelo detallado
+├── entrenar_kmeans_puebla.py        # Entrada compatible del modelo general
+├── entrenar_subgrupos.py            # Entrada compatible del modelo detallado
+├── ml/
+│   ├── general/                     # Implementación por sectores SCIAN
+│   └── subgrupos/                   # Implementación por subsectores SCIAN
 ├── auditar_calidad.py  # Lanzador de compatibilidad
 ├── comparar_subgrupos.py  # Lanzador de compatibilidad
 ├── perfiles_especializacion.py  # Lanzador de compatibilidad
@@ -245,6 +248,8 @@ python entrenar_kmeans_puebla.py --corte 4 --verificar
 python entrenar_subgrupos.py --corte 4 --verificar
 python -m scripts.analisis.perfiles_especializacion --corte 4 --min-est 20 --min-pct 5 --min-lq 3
 ```
+
+Los entrenadores también admiten `python -m ml.general.entrenar_kmeans_puebla --help` y `python -m ml.subgrupos.entrenar_subgrupos --help`. Los módulos de compatibilidad conservan los imports del worker y los comandos anteriores. Ambos entrenadores siguen cargando el `.env` de la raíz. [Organización de entrenadores](docs/MACHINE_LEARNING.md#estructura-y-compatibilidad)
 
 Los comandos anteriores `python auditar_calidad.py`, `python comparar_subgrupos.py` y `python perfiles_especializacion.py` siguen disponibles como lanzadores. Consulta [herramientas de análisis](docs/MACHINE_LEARNING.md#herramientas-de-análisis-manual) para ver sus dependencias y efectos.
 

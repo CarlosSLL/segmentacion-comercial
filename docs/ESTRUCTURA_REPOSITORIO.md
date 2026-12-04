@@ -29,8 +29,13 @@ Los JSON estrictos se describen aquí porque no admiten comentarios. El lockfile
 | [deploy/systemd/denue-worker.service](../deploy/systemd/denue-worker.service) | Ejecuta el proceso Python bajo un usuario de EC2. |
 | [deploy/systemd/denue-worker.timer](../deploy/systemd/denue-worker.timer) | Lanza el servicio por calendario. |
 | [diagnosticar_duplicado_denue.py](../diagnosticar_duplicado_denue.py) | Consultas reales para detectar solapamiento de IDs por páginas. |
-| [entrenar_kmeans_puebla.py](../entrenar_kmeans_puebla.py) | Preparación por sectores, evaluación y persistencia opcional del modelo general. |
-| [entrenar_subgrupos.py](../entrenar_subgrupos.py) | Preparación por subsectores, evaluación y persistencia opcional del nivel detallado. |
+| [entrenar_kmeans_puebla.py](../entrenar_kmeans_puebla.py) | Punto de entrada e import compatible del modelo general. |
+| [ml/__init__.py](../ml/__init__.py) | Paquete de entrenadores. |
+| [ml/general/__init__.py](../ml/general/__init__.py) | Paquete del modelo general. |
+| [ml/general/entrenar_kmeans_puebla.py](../ml/general/entrenar_kmeans_puebla.py) | Preparación por sectores, evaluación y persistencia opcional del modelo general. |
+| [entrenar_subgrupos.py](../entrenar_subgrupos.py) | Punto de entrada e import compatible del nivel detallado. |
+| [ml/subgrupos/__init__.py](../ml/subgrupos/__init__.py) | Paquete del modelo detallado. |
+| [ml/subgrupos/entrenar_subgrupos.py](../ml/subgrupos/entrenar_subgrupos.py) | Preparación por subsectores, evaluación y persistencia opcional del nivel detallado. |
 | [especializaciones.py](../especializaciones.py) | SQL compartido de LQ, etiquetas y umbrales de FastAPI. |
 | [esquema.sql](../esquema.sql) | Tablas, restricciones e índices del esquema base. |
 | [importar_denue.py](../importar_denue.py) | Cliente INEGI, importación manual e interfaces reutilizadas por el worker. |
