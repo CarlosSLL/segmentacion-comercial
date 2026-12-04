@@ -36,9 +36,9 @@ En VS Code Remote SSH, reenviar el **puerto 5173** y abrir `http://localhost:517
 
 El mapa consulta los archivos originales del DENUE en la ruta S3 del corte publicado y comprueba cada ID contra los establecimientos del municipio en PostgreSQL. El esquema del repositorio guarda la identificación de los establecimientos y el importador conserva la respuesta original en S3. La API necesita `boto3` y acceso de lectura a esos objetos (`s3:GetObject` y, para rutas con prefijo, `s3:ListBucket`). El mapa muestra hasta 2,000 puntos por consulta y avisa cuando hay más. Si faltan coordenadas válidas, muestra un estado vacío.
 
-## IMPORTANTE: automatización
+## Actualización DENUE
 
-Esta versión no ejecuta importaciones ni entrena modelos cuando se abre la página. La extracción automática (RF-01) y el procesamiento automático se implementarán en un **worker independiente en EC2** con `systemd` y una cola persistente. Esta separación evita bloquear la web. La app muestra únicamente datos publicados; no presenta datos ficticios cuando la API falla.
+La interfaz consulta cortes ya publicados. La API v2 puede señalizar una comprobación después de responder a la consulta de estado. El worker independiente y sus unidades systemd se describen en [deploy/DENUE.md](../deploy/DENUE.md).
 
 ## Seguridad
 

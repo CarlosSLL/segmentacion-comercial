@@ -1,7 +1,10 @@
+/** Mapa Leaflet de puntos del DENUE ya autorizados por el backend. Usa OpenStreetMap como fondo cartográfico. */
+
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
+/** Instancia el mapa con los puntos recibidos, ajusta la vista y libera Leaflet al cambiar la lista o desmontar. */
 export default function EstablishmentsMap({ points }) {
   const container = useRef(null)
 

@@ -13,6 +13,8 @@ Corrección: para ramas pequeñas consulta toda la rama en una sola petición;
 si el catálogo parcial de clases no cubre una rama mayor, intenta la rama
 completa (hasta 10 000) y valida cantidad, ID único y prefijo SCIAN.
 """
+
+# Recuperación manual y proveedor de extraer_municipio para el worker. Obtiene bloques completos de la jerarquía SCIAN y comprueba totales, claves e IDs antes de guardar.
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
@@ -33,6 +35,7 @@ DIRECTO_RAMA_HASTA = 1000  # Una petición completa de 917 registros ya se valid
 
 
 def mapa_conteos(filas, municipio):
+    """Convierte las filas válidas de Cuantificar en un mapa de códigos SCIAN y cantidades."""
     conteos = {}
     for fila in filas:
         if not isinstance(fila, dict):
@@ -51,6 +54,7 @@ def mapa_conteos(filas, municipio):
 
 
 def comprobar_suma(padre, esperado, hijos):
+    """Exige que las particiones hijas cuadren con el total declarado por INEGI."""
     suma = sum(hijos.values())
     if suma != esperado:
         raise ValueError(
@@ -61,6 +65,7 @@ def comprobar_suma(padre, esperado, hijos):
 
 
 def consultar_clases(sesion, municipio, prefijo, esperado, codigos_catalogo):
+    """Consulta las clases conocidas por bloques y valida la suma frente a la rama."""
     candidatos = sorted(c for c in codigos_catalogo if c.startswith(prefijo))
     if not candidatos:
         raise ValueError(f'No hay clases SCIAN conocidas para {prefijo}')
@@ -83,6 +88,7 @@ def consultar_clases(sesion, municipio, prefijo, esperado, codigos_catalogo):
 
 
 def particiones(sesion, municipio, sectores, filas, codigos_catalogo):
+    """Elige divisiones de la jerarquía SCIAN según tamaño y cobertura de Cuantificar."""
     mapa = mapa_conteos(filas, municipio)
     resultado = []
     for sector, (total_sector, prefijos) in sorted(sectores.items()):
@@ -141,6 +147,7 @@ def particiones(sesion, municipio, sectores, filas, codigos_catalogo):
 
 
 def obtener_pagina_filtrada(sesion, municipio, tipo, codigo, inicio, fin):
+    """Solicita en INEGI un rango acotado al nivel SCIAN elegido."""
     filtros = {'sector': '0', 'subsector': '0', 'rama': '0', 'clase': '0'}
     filtros[tipo] = codigo
     return denue.api(
@@ -151,6 +158,7 @@ def obtener_pagina_filtrada(sesion, municipio, tipo, codigo, inicio, fin):
 
 
 def extraer_municipio(sesion, municipio, codigos_catalogo):
+    """Reúne filas originales, indicadores de validación y registros normalizados; falla si no cuadran cobertura o IDs."""
     total, sectores, filas_cuantificar = denue.totales_por_sector(sesion, municipio)
     bloques = particiones(sesion, municipio, sectores, filas_cuantificar, codigos_catalogo)
     if sum(n for _, _, n in bloques) != total:
@@ -206,6 +214,7 @@ def extraer_municipio(sesion, municipio, codigos_catalogo):
 
 
 def conteo_existente(conexion, corte_id, municipio):
+    """Lee de PostgreSQL las cantidades persistidas por sector para cotejarlas con Cuantificar."""
     with conexion.cursor() as cur:
         cur.execute('''SELECT LEFT(codigo_scian,2), COUNT(*) FROM establecimientos_corte
                        WHERE corte_id=%s AND clave_municipio=%s
@@ -214,6 +223,7 @@ def conteo_existente(conexion, corte_id, municipio):
 
 
 def esta_validado(conexion, corte_id, municipio, sectores):
+    """Decide si los datos persistidos ya cubren los sectores esperados."""
     conteos = conteo_existente(conexion, corte_id, municipio)
     for sector, (esperado, prefijos) in sectores.items():
         if sum(conteos.get(p, 0) for p in prefijos) != esperado:
@@ -225,6 +235,7 @@ def esta_validado(conexion, corte_id, municipio, sectores):
 def sustituir_municipio(conexion, corte_id, municipio, registros):
     # Solo borrar los registros parciales del municipio DESPUÉS de descargar y validar
     # la información nueva. Un error SQL revierte todo el cambio municipal.
+    """Reemplaza registros parciales de esa revisión para el municipio dentro de una transacción."""
     with conexion.transaction():
         with conexion.cursor() as cur:
             cur.execute('''DELETE FROM establecimientos_corte
@@ -243,6 +254,7 @@ def sustituir_municipio(conexion, corte_id, municipio, registros):
 
 
 def lectura_corte(conexion, corte_id):
+    """Carga metadatos para recuperación manual y rechaza cortes publicados, del worker o de un bucket distinto."""
     with conexion.cursor() as cur:
         cur.execute('SELECT id, periodo, estado, ruta_s3 FROM cortes_denue WHERE id=%s', (corte_id,))
         fila = cur.fetchone()
@@ -258,6 +270,7 @@ def lectura_corte(conexion, corte_id):
 
 
 def actualizar_estado(conexion, corte_id, estado, mensaje):
+    """Actualiza el estado y escribe una entrada de auditoría en PostgreSQL."""
     with conexion.transaction():
         with conexion.cursor() as cur:
             cur.execute('UPDATE cortes_denue SET estado=%s WHERE id=%s', (estado, corte_id))
@@ -267,6 +280,7 @@ def actualizar_estado(conexion, corte_id, estado, mensaje):
 
 
 def reanudar(corte_id):
+    """Recupera la revisión manual bajo bloqueo y archiva originales de los municipios que requieren sustitución."""
     if not all((denue.TOKEN, denue.BUCKET, denue.DB_PASSWORD)):
         raise ValueError('Faltan DENUE_TOKEN, S3_BUCKET o DB_PASSWORD en .env')
     with psycopg.connect(host=denue.DB_HOST, dbname=denue.DB_NAME,
@@ -323,6 +337,7 @@ def reanudar(corte_id):
 
 
 def probar(municipio):
+    """Comprueba la extracción de un municipio y reporta el resultado sin persistirlo."""
     if not re.fullmatch(r'21\d{3}', municipio):
         raise ValueError('Clave municipal inválida')
     if not denue.TOKEN or not denue.DB_PASSWORD:
@@ -337,6 +352,7 @@ def probar(municipio):
 
 
 def main():
+    """Elige el modo de diagnóstico o de recuperación solicitado por la CLI."""
     cli = argparse.ArgumentParser(description=__doc__)
     grupo = cli.add_mutually_exclusive_group(required=True)
     grupo.add_argument('--probar', metavar='21XXX')

@@ -4,12 +4,15 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
+# La ejecución termina después de una comprobación; no hay un daemon de Python permanente.
 Type=oneshot
 User=ubuntu
 Group=ubuntu
 WorkingDirectory=/home/ubuntu/segmentacion-puebla
+# Comparte directorio de señal y opciones de comprobación con FastAPI cuando corresponde.
 EnvironmentFile=/etc/default/denue-worker
 Environment=PYTHONUNBUFFERED=1
 ExecStart=/home/ubuntu/segmentacion-puebla/venv/bin/python worker_denue.py
+# El tiempo máximo permite completar la captura y el entrenamiento si se detecta una edición.
 TimeoutStartSec=24h
 Nice=5

@@ -1,3 +1,5 @@
+"""Pruebas del worker y su señal FastAPI con servicios simulados. Evalúa recuperación, publicación, expiración de credenciales y orden ASGI sin importar datos reales."""
+
 import asyncio
 import gzip
 import io
@@ -22,6 +24,7 @@ import api_puebla_v2 as api
 
 
 def portada(texto):
+    """Construye un PDF sintético para que la prueba verifique el reconocimiento de ediciones."""
     pdf = PdfWriter()
     pagina = pdf.add_blank_page(300, 300)
     pagina[NameObject("/Resources")] = DictionaryObject({
@@ -42,7 +45,9 @@ def portada(texto):
 
 
 class WorkerDenueTest(unittest.TestCase):
+    """Agrupa las comprobaciones automatizadas de este módulo."""
     def setUp(self):
+        """Prepara datos y dependencias simuladas para aislar cada caso."""
         self.con = MagicMock()
         self.cur = self.con.cursor.return_value.__enter__.return_value
         self.sesion = MagicMock()
@@ -62,12 +67,14 @@ class WorkerDenueTest(unittest.TestCase):
             self.addCleanup(simulacion.stop)
 
     def respuesta_inegi(self, titulo):
+        """Prepara una respuesta HTTP simulada con una portada y devuelve el documento de prueba."""
         documento = portada(titulo)
         respuesta = self.sesion.get.return_value.__enter__.return_value
         respuesta.iter_content.side_effect = lambda *_: iter([documento])
         return documento
 
     def test_sin_novedad_consulta_solo_el_documento(self):
+        """Comprueba que una edición conocida solo provoca la lectura de metadatos."""
         self.respuesta_inegi("DENUE 05/2025 DOCUMENTO METODOLOGICO")
         with patch.object(worker, "extraer_municipio") as extraer:
             self.assertEqual(worker.actualizar(self.con, self.sesion, self.resultado), "sin_novedad")
@@ -77,6 +84,7 @@ class WorkerDenueTest(unittest.TestCase):
         self.assertNotIn("corte_id", self.resultado)
 
     def test_edicion_anterior_a_referencia_configurada_no_importa(self):
+        """Verifica edicion anterior a referencia configurada no importa."""
         self.respuesta_inegi("DENUE 05/2026")
         with patch.dict(os.environ, {"DENUE_EDICION_BASE": "2026-11"}), patch.object(worker, "extraer_municipio") as extraer:
             self.assertEqual(worker.actualizar(self.con, self.sesion, self.resultado), "sin_novedad")
@@ -85,14 +93,17 @@ class WorkerDenueTest(unittest.TestCase):
         self.assertNotIn("corte_id", self.resultado)
 
     def test_portada_sin_edicion_falla_sin_descargar_establecimientos(self):
+        """Verifica portada sin edicion falla sin descargar establecimientos."""
         self.respuesta_inegi("DOCUMENTO METODOLOGICO 2026")
         with self.assertRaisesRegex(ValueError, "inequívoca"):
             worker.actualizar(self.con, self.sesion, self.resultado)
         worker.boto3.client.assert_not_called()
 
     def test_simulacion_de_actualizacion_217_municipios(self):
+        """Verifica simulacion de actualizacion 217 municipios."""
         documento = self.respuesta_inegi("DENUE 05/2026 DOCUMENTO METODOLOGICO")
         def municipio(_sesion, clave, _clases):
+            """Proporciona una operación simulada con datos de prueba controlados."""
             return [(clave, "Muestra", clave, "461110", "Abarrotes")], [], [{"Id": clave}]
 
         with patch.object(worker, "extraer_municipio", side_effect=municipio) as extraer, \
@@ -121,6 +132,7 @@ class WorkerDenueTest(unittest.TestCase):
         publicar.assert_called_once_with(self.con, 10, "2026-05", 217)
 
     def test_cambio_de_edicion_impide_publicar(self):
+        """Verifica cambio de edicion impide publicar."""
         self.respuesta_inegi("DENUE 05/2026")
         documentos = [portada("DENUE 05/2026"), portada("DENUE 11/2026")]
         respuesta = self.sesion.get.return_value.__enter__.return_value
@@ -133,6 +145,7 @@ class WorkerDenueTest(unittest.TestCase):
         publicar.assert_not_called()
 
     def test_error_en_entrenamiento_detallado_no_publica(self):
+        """Verifica error en entrenamiento detallado no publica."""
         self.cur.fetchone.side_effect = [(217, 217)]
         with patch.object(worker.denue, "preparar_indicadores"), \
                 patch.object(worker.general, "cargar_y_validar", return_value=([], [], [], "DENUE_2026-05")), \
@@ -147,6 +160,7 @@ class WorkerDenueTest(unittest.TestCase):
         self.assertIs(self.con.transaction.return_value.__exit__.call_args.args[0], ValueError)
 
     def test_cobertura_incompleta_no_genera_indicadores_ni_modelos(self):
+        """Verifica cobertura incompleta no genera indicadores ni modelos."""
         self.cur.fetchone.side_effect = [(217, 216)]
         with patch.object(worker.denue, "preparar_indicadores") as preparar:
             with self.assertRaisesRegex(ValueError, "217 municipios"):
@@ -155,6 +169,7 @@ class WorkerDenueTest(unittest.TestCase):
         self.cur.execute.assert_called_once()
 
     def test_recuperacion_marca_revisiones_interrumpidas_y_referencia_publicada_se_conserva(self):
+        """Verifica recuperacion marca revisiones interrumpidas y referencia publicada se conserva."""
         self.cur.fetchall.side_effect = [[(7,), (9,)]]
         worker.recuperar_interrupciones(self.con)
         consulta, parametros = self.cur.execute.call_args_list[0].args
@@ -165,6 +180,7 @@ class WorkerDenueTest(unittest.TestCase):
         self.assertEqual(worker.ultima_edicion(self.con), "2025-05")
 
     def test_publica_solo_despues_de_guardar_ambos_modelos(self):
+        """Verifica publica solo despues de guardar ambos modelos."""
         pasos = []
         self.cur.fetchone.side_effect = [(217, 217)]
         self.cur.rowcount = 1
@@ -185,6 +201,7 @@ class WorkerDenueTest(unittest.TestCase):
         self.assertIsNone(self.con.transaction.return_value.__exit__.call_args.args[0])
 
     def test_error_s3_registra_el_corte_y_no_entrena(self):
+        """Verifica error s3 registra el corte y no entrena."""
         self.respuesta_inegi("DENUE 05/2026")
         self.s3.put_object.side_effect = OSError("S3 no disponible")
         with patch.object(worker.general, "conexion") as conexion, \
@@ -201,6 +218,7 @@ class WorkerDenueTest(unittest.TestCase):
         publicar.assert_not_called()
 
     def test_token_aws_expirado_antes_y_durante_la_captura(self):
+        """Verifica token aws expirado antes y durante la captura."""
         self.respuesta_inegi("DENUE 05/2026")
         expirado = ClientError({"Error": {"Code": "ExpiredToken", "Message": "token-secreto"}}, "ListObjectsV2")
         with (
@@ -222,6 +240,7 @@ class WorkerDenueTest(unittest.TestCase):
             self.s3.list_objects_v2.side_effect = None
             self.s3.put_object.side_effect = [None, None, None, expirado]
             def municipio(_sesion, clave, _clases):
+                """Proporciona una operación simulada con datos de prueba controlados."""
                 return [(clave, "Muestra", clave, "461110", "Abarrotes")], [], [{"Id": clave}]
             with patch.object(worker, "extraer_municipio", side_effect=municipio):
                 durante = worker.comprobar()
@@ -232,6 +251,7 @@ class WorkerDenueTest(unittest.TestCase):
         publicar.assert_not_called()
 
     def test_verificar_consulta_en_solo_lectura(self):
+        """Comprueba que la verificación no descarga establecimientos ni escribe objetos."""
         self.respuesta_inegi("DENUE 05/2026")
         self.cur.fetchall.side_effect = [[(clave,) for clave in self.municipios], [("461110",)]]
         with (
@@ -253,6 +273,7 @@ class WorkerDenueTest(unittest.TestCase):
         publicar.assert_not_called()
 
     def test_backoff_persistente_y_ultimo_error_independiente_del_exito(self):
+        """Comprueba las esperas persistidas y la separación entre último error y último éxito."""
         fallas = [requests.Timeout(), EndpointConnectionError(endpoint_url="https://s3.invalid"),
                   psycopg.OperationalError("conexión interrumpida"), psycopg.OperationalError("sin conexión")]
         tipos = ["inegi_transitorio", "s3_transitorio", "postgres_transitorio", "postgres_transitorio"]
@@ -280,6 +301,7 @@ class WorkerDenueTest(unittest.TestCase):
             self.assertEqual(estado["ultima_comprobacion_exitosa"]["fecha"], "nueva")
 
     def test_error_inegi_clasifica_sin_exponer_la_url_con_token(self):
+        """Verifica error inegi clasifica sin exponer la url con token."""
         self.sesion.get.side_effect = requests.Timeout("https://inegi.invalid/simulado")
         with self.assertRaises(worker.denue.ErrorConsultaDenue) as cm:
             worker.denue.api(self.sesion, "Cuantificar")
@@ -288,6 +310,7 @@ class WorkerDenueTest(unittest.TestCase):
         self.assertTrue(cm.exception.__suppress_context__)
 
     def test_worker_respeta_candado_compartido_con_importador(self):
+        """Verifica worker respeta candado compartido con importador."""
         fcntl = MagicMock(LOCK_EX=2, LOCK_NB=4)
         fcntl.flock.side_effect = [None, BlockingIOError()]
         with tempfile.TemporaryDirectory(dir=Path.cwd()) as carpeta, patch.dict(os.environ, {
@@ -299,6 +322,7 @@ class WorkerDenueTest(unittest.TestCase):
             self.assertTrue((Path(carpeta) / "worker.lock").exists())
 
     def test_fallo_de_conexion_postgres_reprograma_sin_esperar_en_el_proceso(self):
+        """Verifica fallo de conexion postgres reprograma sin esperar en el proceso."""
         fcntl = MagicMock(LOCK_EX=2, LOCK_NB=4)
         with (
             tempfile.TemporaryDirectory(dir=Path.cwd()) as carpeta,
@@ -316,6 +340,7 @@ class WorkerDenueTest(unittest.TestCase):
             conexion.assert_called_once()
 
     def test_visitas_agrupan_la_solicitud_y_respetan_el_intervalo(self):
+        """Verifica visitas agrupan la solicitud y respetan el intervalo."""
         with tempfile.TemporaryDirectory(dir=Path.cwd()) as carpeta, patch.dict(os.environ, {
             "DENUE_DIRECTORIO_ESTADO": carpeta, "DENUE_INTERVALO_SEGUNDOS": "120",
         }):
@@ -332,12 +357,17 @@ class WorkerDenueTest(unittest.TestCase):
 
 
 class FastAPISenalTest(unittest.TestCase):
+    """Agrupa las comprobaciones automatizadas de este módulo."""
     def test_estado_envia_el_cuerpo_antes_de_solicitar_y_otros_get_no_solicitan(self):
+        """Comprueba el orden de los mensajes ASGI y que otros GET no activan la señal."""
         async def consultar(ruta, eventos):
+            """Envía un GET ASGI y recoge los eventos de respuesta y de señal en orden."""
             async def recibir():
+                """Simula el cuerpo HTTP vacío de la solicitud GET de prueba."""
                 return {"type": "http.request", "body": b"", "more_body": False}
 
             async def enviar(mensaje):
+                """Registra un mensaje de respuesta emitido por el servidor ASGI."""
                 eventos.append(mensaje)
 
             await api.app({

@@ -1,3 +1,5 @@
+/** Pruebas Node con filas sintéticas. Comprueba filtros de actividad, prioridad de orden y exclusión de filas del CSV. */
+
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { filtrarSimilares } from './src/similares.js'

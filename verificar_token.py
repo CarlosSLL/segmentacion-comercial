@@ -1,3 +1,5 @@
+"""Diagnóstico interactivo del token INEGI. Hace una consulta de prueba y limpia la credencial del mensaje; no registra cortes."""
+
 
 import os
 import re
@@ -31,6 +33,7 @@ def limpiar(texto):
 
 
 def verificar():
+    """Consulta INEGI con una operación pequeña para diagnosticar la credencial sin registrar datos."""
     print("\n=== VERIFICACIÓN API DENUE ===")
 
     # Método oficial BuscarEntidad

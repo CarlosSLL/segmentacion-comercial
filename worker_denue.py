@@ -1,5 +1,7 @@
 """Comprueba la edición oficial y prepara un corte de Puebla fuera de la API."""
 
+# Proceso systemd para comprobar ediciones y preparar cortes. Coordina INEGI, PostgreSQL, S3 y ambos entrenadores bajo un candado; devuelve estado y registra intentos.
+
 import argparse
 import io
 import json
@@ -34,6 +36,7 @@ CONFIG_S3 = Config(connect_timeout=5, read_timeout=30, retries={"mode": "standar
 
 def consultar_edicion(sesion):
     # Solo se descarga el documento de metadatos en esta fase.
+    """Lee la portada oficial limitada a 20 MiB; devuelve edición normalizada y PDF o falla ante una edición ambigua."""
     with sesion.get(FUENTE, stream=True, timeout=(10, 45)) as respuesta:
         respuesta.raise_for_status()
         documento = bytearray()
@@ -53,6 +56,7 @@ def consultar_edicion(sesion):
 
 def recuperar_interrupciones(con):
     # El candado de EC2 está tomado. Los cortes de los scripts manuales tienen otra fuente.
+    """Marca como fallidas las capturas inconclusas del worker y actualiza su registro de importación."""
     with con.transaction(), con.cursor() as cur:
         cur.execute(
             """UPDATE cortes_denue SET estado='error'
@@ -72,6 +76,7 @@ def recuperar_interrupciones(con):
 
 
 def ultima_edicion(con):
+    """Compara la referencia configurada con las capturas publicadas del worker y devuelve la mayor."""
     with con.cursor() as cur:
         cur.execute(
             """SELECT MAX(CASE WHEN LEFT(periodo, 4) = 'CAP_' THEN SUBSTRING(periodo FROM 5 FOR 7)
@@ -88,6 +93,7 @@ def ultima_edicion(con):
 
 
 def catalogos(con):
+    """Verifica tablas del segundo nivel y devuelve claves de 217 municipios y clases SCIAN conocidas."""
     with con.cursor() as cur:
         cur.execute("SELECT to_regclass('submodelos_ml'), to_regclass('subclusters_municipales')")
         if not all(cur.fetchone()):
@@ -102,6 +108,7 @@ def catalogos(con):
 
 
 def insertar_municipio(con, corte, registros):
+    """Inserta registros ya validados en una transacción. La PK de establecimientos rechaza duplicados dentro del corte."""
     with con.transaction(), con.cursor() as cur:
         clases = {codigo: descripcion for _, _, _, codigo, descripcion in registros}
         cur.executemany(
@@ -120,6 +127,7 @@ def insertar_municipio(con, corte, registros):
 
 def entrenar_y_publicar(con, corte, edicion, registros):
     # Ambos entrenamientos y la publicación comparten la misma transacción SQL.
+    """Verifica cantidades y cobertura y confirma indicadores, modelos y publicación en una transacción PostgreSQL."""
     with con.transaction():
         with con.cursor() as cur:
             cur.execute(
@@ -152,6 +160,7 @@ def entrenar_y_publicar(con, corte, edicion, registros):
 
 
 def actualizar(con, sesion, resultado):
+    """Comprueba avance de edición antes de reservar un corte; si hay avance captura, archiva, valida y publica."""
     recuperar_interrupciones(con)
     previa = ultima_edicion(con)
     edicion, documento = consultar_edicion(sesion)
@@ -197,6 +206,7 @@ def actualizar(con, sesion, resultado):
 
 
 def comprobar():
+    """Ejecuta un intento con conexiones y sesión propias; clasifica errores y registra duración, cantidad y estado."""
     inicio = time.monotonic()
     resultado = {"fecha": datetime.now(timezone.utc).isoformat(), "registros": 0, "estado": "error"}
     LOG.info(json.dumps({"fecha": resultado["fecha"], "estado": "comprobando"}))
@@ -222,6 +232,7 @@ def comprobar():
 
 
 def mensaje_error(exc):
+    """Redacta credenciales conocidas y traduce expiración de AWS en un mensaje operativo."""
     if clasificar_error(exc) == "aws_credenciales":
         return "AWS rechazó la sesión temporal o faltan credenciales. Revisa y renueva la sesión de AWS Academy."
     mensaje = str(exc)
@@ -233,6 +244,7 @@ def mensaje_error(exc):
 
 
 def clasificar_error(exc):
+    """Distingue fallos transitorios de INEGI, S3 o PostgreSQL, credenciales AWS y casos que requieren revisión."""
     if isinstance(exc, (NoCredentialsError, PartialCredentialsError)):
         return "aws_credenciales"
     if isinstance(exc, ClientError):
@@ -257,10 +269,12 @@ def clasificar_error(exc):
 
 def comprobar_s3(s3):
     # ListObjectsV2 devuelve el código de error de AWS cuando el token caducó.
+    """Lista como máximo un objeto del prefijo del worker para validar acceso sin escrituras."""
     s3.list_objects_v2(Bucket=denue.BUCKET, Prefix="raw/denue/ediciones/", MaxKeys=1)
 
 
 def verificar():
+    """Consulta capacidades de acceso y metadatos de lectura; el worker no reserva cortes, guarda objetos ni entrena en este modo."""
     with general.conexion() as con, denue.sesion_http() as sesion:
         con.read_only = True
         previa = ultima_edicion(con)
@@ -275,6 +289,7 @@ def verificar():
 
 
 def programar_resultado(estado, resultado, ahora):
+    """Actualiza próximos intentos y distingue última comprobación, último éxito y último error con backoff."""
     estado["ultima_comprobacion"] = resultado
     anticipar = intervalo()
     if resultado["estado"] == "error":
@@ -292,6 +307,7 @@ def programar_resultado(estado, resultado, ahora):
 
 
 def ejecutar_programado(ahora_forzado=False):
+    """Procesa la señal si venció el intervalo y se obtuvo el candado; persiste el estado y devuelve código de salida."""
     directorio = directorio_estado()
     intervalo()
     try:
@@ -321,6 +337,7 @@ def ejecutar_programado(ahora_forzado=False):
 
 
 def main():
+    """Interpreta --verificar o --ahora y ejecuta el modo pedido con su código de salida."""
     cli = argparse.ArgumentParser(description=__doc__)
     modos = cli.add_mutually_exclusive_group()
     modos.add_argument("--verificar", action="store_true")

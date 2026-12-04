@@ -3,6 +3,7 @@ Description=Atiende solicitudes DENUE del panel comercial
 After=local-fs.target
 
 [Path]
+# FastAPI crea la señal y el worker la retira. La ruta debe coincidir con su configuración.
 PathExists=/var/lib/denue-worker/pendiente
 Unit=denue-worker.service
 

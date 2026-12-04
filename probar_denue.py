@@ -1,3 +1,5 @@
+"""Cliente interactivo para probar operaciones DENUE. Obtiene parámetros del usuario, consulta INEGI y muestra resultados; oculta el token de las salidas controladas."""
+
 
 import os
 import re

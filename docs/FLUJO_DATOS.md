@@ -1,0 +1,17 @@
+# Flujo de datos e importación DENUE
+
+## De INEGI a un corte visible
+
+1. `GET /api/v1/estado` devuelve el estado y registra una tarea posterior a la respuesta. `denue_solicitud` solo comprueba el estado local y crea `pendiente` si corresponde. El archivo activa `denue-worker.path`. El timer también activa el servicio aunque no haya visitas.
+2. `worker_denue.py` toma el candado compartido y consulta el PDF metodológico oficial identificado en el código. Extrae del mes/año el valor `AAAA-MM`. Compara con la mayor referencia de `DENUE_EDICION_BASE` y las capturas publicadas del worker. Ante igualdad o retroceso, devuelve `sin_novedad` sin descargar establecimientos.
+3. La **edición oficial de referencia** viene de la portada. La **captura de la API** corresponde al día UTC en que comenzó la extracción de datos vigentes. `CAP_AAAA-MM_AAAAMMDD` registra ambos conceptos. El PDF se verifica antes y al final de la captura. El sistema no reconstruye una edición histórica a partir de la API.
+4. `importar_denue.api` usa requests con tiempos de espera y reintentos. El token viaja en la última parte de la ruta INEGI; los errores propios omiten la URL. `Cuantificar` suministra un total municipal por sectores no superpuestos. La variante jerárquica divide por subsector, rama o clase según el tamaño y valida las sumas. El worker importa `extraer_municipio` de `reanudar_denue_jerarquia_corregida.py` y usa peticiones de bloque completo para evitar los solapamientos observados con páginas.
+5. Cada fila debe corresponder al municipio y a la clase esperada y tener ID DENUE único en la extracción municipal. El conjunto de IDs detecta repeticiones tempranas. La clave primaria `(corte_id, id_denue)` protege la inserción entre municipios. Se exige un catálogo de 217 claves, se procesa cada municipio y se comprueba al final la cobertura y el número de filas persistidas.
+6. El worker valida permisos S3 antes de reservar el corte, guarda el PDF, la metadata de captura y los resultados originales por municipio, y persiste establecimientos en un corte en preparación. Calcula indicadores, entrena ambos niveles y marca `publicado` en una transacción PostgreSQL. FastAPI suele resolver únicamente cortes publicados. S3 y PostgreSQL no comparten una transacción; un fallo posterior a la subida puede dejar objetos sin fila publicada.
+7. Nginx entrega el build estático. React solicita agregados a FastAPI. El mapa obtiene coordenadas del archivo original, y Gemini recibe evidencias agregadas, no coordenadas o filas individuales.
+
+## Fallos y pruebas
+
+Los comandos de importación y recuperación cooperan con `worker.lock`. El archivo de estado distingue último intento, éxito y error. Los fallos transitorios aplican esperas de 15, 30 y 60 minutos y luego el intervalo normal con un mínimo de una hora. Se registra una revisión fallida sin sustituir el último corte publicado. Al reiniciar después de una interrupción, el worker identifica revisiones propias inconclusas. La expiración de AWS Academy requiere renovar acceso, secreto y token de sesión en la fuente privada y volver a comprobar con `--verificar`. Véase [instalación y recuperación DENUE](../deploy/DENUE.md).
+
+El [README del proyecto](../README.md#worker-de-actualización-denue) reporta comprobaciones reales de lectura y ausencia de novedad en EC2. La publicación automática completa ante una edición nueva y los escenarios de expiración y recuperación se prueban con simulaciones. La revisión documental no reprodujo una actualización real.

@@ -1,5 +1,8 @@
+/** Cliente HTTP y formatos de presentación. Usa rutas del origen actual para trabajar con el proxy de Vite o Nginx. */
+
 // En desarrollo, Vite redirige /api a FastAPI (127.0.0.1:8000).
 // En producción, Nginx hará el mismo proxy.
+/** Construye la URL con parámetros presentes y admite AbortSignal. Devuelve el JSON o lanza un error presentable. */
 export async function apiGet(path, params = {}, signal) {
   const url = new URL(path, window.location.origin)
   for (const [key, value] of Object.entries(params)) {
@@ -14,6 +17,7 @@ export async function apiGet(path, params = {}, signal) {
   return jsonResponse(response)
 }
 
+/** Envía un cuerpo JSON al backend y admite cancelación por AbortSignal. */
 export async function apiPost(path, data, signal) {
   const response = await fetch(path, {
     method: 'POST',
@@ -24,6 +28,7 @@ export async function apiPost(path, data, signal) {
   return jsonResponse(response)
 }
 
+/** Propaga un detalle HTTP si es texto y recurre al código HTTP ante otras formas de error. */
 async function jsonResponse(response) {
   if (!response.ok) {
     let detail = `Error HTTP ${response.status}`
@@ -36,5 +41,7 @@ async function jsonResponse(response) {
   return response.json()
 }
 
+/** Formatea valores numéricos según es-MX. */
 export const number = (value) => new Intl.NumberFormat('es-MX').format(Number(value || 0))
+/** Formatea una participación al estilo es-MX con hasta dos decimales. */
 export const pct = (value) => `${Number(value || 0).toLocaleString('es-MX', { maximumFractionDigits: 2 })}%`

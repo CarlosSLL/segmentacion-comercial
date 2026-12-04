@@ -1,3 +1,4 @@
+# SDK Gemini y transporte utilizado por el servidor; no se distribuyen en el bundle de React.
 google-genai>=3.7,<4
 httpx2>=2,<3
 pydantic>=2.12.5,<3

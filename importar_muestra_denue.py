@@ -1,3 +1,5 @@
+"""Importador histórico de muestra. Consulta DENUE y, si se ejecuta la fase de almacenamiento, escribe la respuesta en S3 y registra la muestra en PostgreSQL."""
+
 
 import os
 import re
@@ -40,6 +42,7 @@ if not TOKEN:
 # =====================================
 
 def descargar():
+    """Consulta una muestra DENUE y devuelve sus registros o informa un error del proveedor."""
     print("Consultando establecimientos de Puebla...")
 
     parametros = [
@@ -80,6 +83,7 @@ def descargar():
 # =====================================
 
 def validar(datos):
+    """Normaliza los registros de la muestra y comprueba que correspondan al catálogo esperado."""
     establecimientos = []
     identificadores = set()
 
@@ -128,6 +132,7 @@ def validar(datos):
 # =====================================
 
 def almacenar(datos, establecimientos):
+    """Guarda la muestra original en S3 y persiste las filas normalizadas en PostgreSQL."""
     ahora = datetime.now(timezone.utc)
     fecha = ahora.strftime("%Y%m%d")
     periodo = f"prueba_api_{fecha}"

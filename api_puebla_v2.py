@@ -1,10 +1,12 @@
 """API de consulta de segmentación comercial de Puebla.
 
 Ejecutar desde la carpeta del proyecto:
-    uvicorn api_puebla:app --host 127.0.0.1 --port 8000
+    uvicorn api_puebla_v2:app --host 127.0.0.1 --port 8000
 
 No ejecuta ETL, no entrena modelos y no modifica la base de datos.
 """
+
+# API activa. Valida solicitudes y asocia cada consulta al corte publicado de PostgreSQL. Devuelve agregados JSON, lee coordenadas de S3 y monta el asistente. La señal DENUE se emite tras responder.
 
 from pathlib import Path
 from decimal import Decimal
@@ -36,6 +38,7 @@ app = FastAPI(
 )
 
 
+# Abre una conexión PostgreSQL con variables del servidor; el llamador administra su contexto y cierre.
 def db():
     return psycopg.connect(
         host=os.getenv("DB_HOST", "127.0.0.1"),
@@ -48,10 +51,12 @@ def db():
     )
 
 
+# Convierte Decimal a float para serializar agregados JSON y conserva otros tipos.
 def num(value):
     return float(value) if isinstance(value, Decimal) else value
 
 
+# Devuelve el corte publicado pedido o el publicado con mayor ID cuando se omite. Lanza HTTP 404 si no existe.
 def corte_publicado(cur, corte_id: int | None = None):
     if corte_id is None:
         cur.execute("""
@@ -72,12 +77,14 @@ def corte_publicado(cur, corte_id: int | None = None):
     return c
 
 
+# Comprueba una clave poblana de cinco dígitos; una entrada inválida produce HTTP 422.
 def validar_clave(clave: str):
     if not re.fullmatch(r"21\d{3}", clave):
         raise HTTPException(422, "La clave municipal debe tener 5 dígitos y empezar con 21")
     return clave
 
 
+# Normaliza y deduplica hasta 30 clases SCIAN de seis dígitos; rechaza entradas inválidas con HTTP 422.
 def validar_giros(giros: str):
     codigos = sorted(set(x.strip() for x in giros.split(",") if x.strip()))
     if not codigos or len(codigos) > 30 or any(not re.fullmatch(r"\d{6}", x) for x in codigos):
@@ -85,6 +92,7 @@ def validar_giros(giros: str):
     return codigos
 
 
+# Devuelve corte, totales y modelo vigente desde PostgreSQL. En v2 registra la señal DENUE como tarea posterior a la respuesta.
 @app.get("/api/v1/estado")
 def estado(background_tasks: BackgroundTasks):
     background_tasks.add_task(solicitar)
@@ -109,6 +117,7 @@ def estado(background_tasks: BackgroundTasks):
                 "municipios": municipios, "indicadores": indicadores, "modelo": modelo}
 
 
+# Lista solo cortes en estado publicado, del mayor al menor ID.
 @app.get("/api/v1/cortes")
 def cortes():
     with db() as conn, conn.cursor() as cur:
@@ -117,6 +126,7 @@ def cortes():
         return cur.fetchall()
 
 
+# Devuelve el catálogo de claves y nombres en orden alfabético.
 @app.get("/api/v1/municipios")
 def municipios():
     with db() as conn, conn.cursor() as cur:
@@ -124,6 +134,7 @@ def municipios():
         return cur.fetchall()
 
 
+# Consulta un municipio y devuelve total y clases predominantes del corte, hasta limite. Un municipio inexistente produce HTTP 404.
 @app.get("/api/v1/municipios/{clave}/perfil")
 def perfil(clave: str, corte_id: int | None = None, limite: int = Query(20, ge=1, le=1000)):
     validar_clave(clave)
@@ -151,6 +162,7 @@ def perfil(clave: str, corte_id: int | None = None, limite: int = Query(20, ge=1
                 "total_establecimientos": total, "actividades": actividades}
 
 
+# Consulta SQL_LQ para la clave y el corte publicado y devuelve criterios y subsectores calificados. Una lista vacía es válida.
 @app.get("/api/v1/municipios/{clave}/especializaciones")
 def especializaciones(clave: str, corte_id: int | None = None):
     validar_clave(clave)
@@ -183,6 +195,7 @@ def especializaciones(clave: str, corte_id: int | None = None):
     }
 
 
+# Cruza establecimientos del corte con S3 y devuelve hasta limite coordenadas; informa hay_mas y devuelve 503 si falla el almacenamiento.
 @app.get("/api/v1/municipios/{clave}/ubicaciones")
 def ubicaciones(clave: str, corte_id: int | None = None, limite: int = Query(2000, ge=1, le=5000)):
     validar_clave(clave)
@@ -204,6 +217,7 @@ def ubicaciones(clave: str, corte_id: int | None = None, limite: int = Query(200
     return {"ubicaciones": puntos[:limite], "hay_mas": len(puntos) > limite}
 
 
+# Agrega clases por municipio con un LEFT JOIN para incluir ceros. Aplica solo variantes de orden aprobadas y parametriza criterios.
 def comparar_giros(giros: str, corte_id: int | None, orden: str):
     codigos = validar_giros(giros)
     if orden not in {"cantidad", "porcentaje"}:
@@ -240,11 +254,13 @@ def comparar_giros(giros: str, corte_id: int | None, orden: str):
         return {"corte": corte, "giros": codigos, "orden": orden, "municipios": resultados}
 
 
+# Compara la presencia de los giros indicados en el corte publicado.
 @app.get("/api/v1/nichos")
 def nichos(giros: str, corte_id: int | None = None, orden: str = "cantidad"):
     return comparar_giros(giros, corte_id, orden)
 
 
+# Expone el mismo agregado que nichos para explorar presencia de competidores.
 @app.get("/api/v1/competencia")
 def competencia(giros: str, corte_id: int | None = None, orden: str = "cantidad"):
     return comparar_giros(giros, corte_id, orden)
@@ -349,6 +365,7 @@ def similares(clave: str, giro: str, corte_id: int | None = None,
         }
 
 
+# Devuelve conteo y porcentaje de una clase por corte publicado, incluidos ceros por ausencia de fila.
 @app.get("/api/v1/historico")
 def historico(municipio: str, giro: str):
     validar_clave(municipio)
@@ -386,6 +403,7 @@ SECTORES = {
 }
 
 
+# Agrupa prefijos de clase en los sectores utilizados para describir grupos económicos.
 def sector_de_scian(codigo):
     primero = str(codigo)[:2]
     numero = int(primero)
@@ -398,6 +416,7 @@ def sector_de_scian(codigo):
     return primero
 
 
+# Normaliza texto para buscar sin distinguir acentos ni mayúsculas.
 def simplificar(texto):
     return ''.join(ch for ch in unicodedata.normalize('NFD', str(texto).lower())
                    if unicodedata.category(ch) != 'Mn')
@@ -476,6 +495,7 @@ def segmentacion(corte_id: int | None = None):
         por_municipio[clave][sector] += row['cantidad']
         totales[clave] += row['cantidad']
 
+    # Calcula participaciones sectoriales promedio por miembro y conserva los sectores más representativos.
     def destacados(miembros):
         promedio = defaultdict(float)
         if not miembros:
@@ -535,6 +555,7 @@ def sectores(corte_id: int | None = None):
     ]}
 
 
+# Calcula porcentajes estatales de las clases solicitadas usando el total completo del mismo corte.
 def participaciones_estatales(corte_id, codigos):
     if not codigos:
         return {}

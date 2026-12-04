@@ -2,6 +2,7 @@
 -- Base de datos: segmentacion_puebla
 -- Tablas para los requisitos RF-01 a RF-09
 
+-- La transacción agrupa el DDL de catálogo, cortes, registros, indicadores y modelos generales.
 BEGIN;
 
 -- 1. Municipios de Puebla

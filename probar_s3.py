@@ -1,3 +1,5 @@
+"""Prueba manual de permisos S3. Sube y lee un objeto de prueba en el bucket configurado por el script; ejecutarlo sí produce escrituras."""
+
 
 import boto3
 from botocore.exceptions import ClientError, NoCredentialsError

@@ -7,6 +7,8 @@ USO:
 Requiere un archivo .env con DENUE_TOKEN, S3_BUCKET y DB_PASSWORD.
 No descarga ni sustituye los archivos históricos oficiales del INEGI.
 """
+
+# Importador manual y biblioteca de captura DENUE. Valida filas y totales, guarda JSON comprimido en S3 y calcula indicadores en PostgreSQL. Usa credenciales del servidor.
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
@@ -39,12 +41,15 @@ PAUSA = 0.3  # Trato conservador al servicio público
 
 
 class ErrorConsultaDenue(RuntimeError):
+    """Error controlado del cliente INEGI con clasificación transitoria y mensaje sanitizado."""
     def __init__(self, mensaje, transitorio):
+        """Inicializa el estado que conserva este objeto durante su uso."""
         super().__init__(mensaje)
         self.transitorio = transitorio
 
 
 def consulta_transitoria(exc):
+    """Reconoce errores HTTP y de transporte que permiten reintentar una consulta DENUE."""
     if isinstance(exc, requests.HTTPError):
         return exc.response is not None and exc.response.status_code in {408, 429, 500, 502, 503, 504}
     return isinstance(exc, (requests.ConnectionError, requests.Timeout, requests.exceptions.RetryError,
@@ -52,6 +57,7 @@ def consulta_transitoria(exc):
 
 
 def sesion_http():
+    """Crea una sesión requests con reintentos y backoff para los GET de INEGI."""
     s = requests.Session()
     reintentos = Retry(
         total=4, connect=4, read=3,
@@ -65,6 +71,7 @@ def sesion_http():
 
 def api(s, *partes):
     # No imprimir la URL: el token va en el último segmento.
+    """Construye una ruta DENUE con el token del servidor y exige una lista JSON. Enmascara la URL en errores reportados."""
     url = BASE + "/" + "/".join(
         quote(str(p), safe="") for p in (*partes, TOKEN)
     )
@@ -141,6 +148,7 @@ def totales_por_sector(s, municipio):
 
 
 def obtener_pagina(s, municipio, inicio, fin):
+    """Solicita el rango de establecimientos de un municipio sin guardar la respuesta."""
     return api(
         s, "BuscarAreaAct", "21", municipio[2:],
         "0", "0", "0", "0", "0", "0", "0", "0",
@@ -149,6 +157,7 @@ def obtener_pagina(s, municipio, inicio, fin):
 
 
 def verificar_fila(f, municipio, ids):
+    """Valida pertenencia municipal, ID único y SCIAN; añade el ID al conjunto y devuelve una fila normalizada."""
     if not isinstance(f, dict):
         raise ValueError("El establecimiento no es un objeto JSON")
     ident = str(f.get("Id") or "").strip()
@@ -166,6 +175,7 @@ def verificar_fila(f, municipio, ids):
 
 
 def guardar_json(s3, prefijo, nombre, datos):
+    """Serializa y comprime el contenido original y lo escribe en el prefijo del corte en S3."""
     ruta = f"{prefijo}/{nombre}.json.gz"
     contenido = gzip.compress(
         json.dumps(datos, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -178,6 +188,7 @@ def guardar_json(s3, prefijo, nombre, datos):
 
 
 def registrar_corte(con, periodo, ruta_base, *, url_fuente=BASE + "/BuscarAreaAct"):
+    """Reserva una revisión en preparación y su registro de inicio en PostgreSQL."""
     with con.transaction():
         with con.cursor() as cur:
             cur.execute(
@@ -206,6 +217,7 @@ def registrar_corte(con, periodo, ruta_base, *, url_fuente=BASE + "/BuscarAreaAc
 
 
 def importar_municipio(s, s3, con, corte_id, prefijo, municipio):
+    """Descarga y valida páginas municipales, guarda originales y actualiza el corte preparado."""
     total_esperado, por_sector, resumen = totales_por_sector(s, municipio)
     guardar_json(s3, prefijo, f"{municipio}/cuantificar", resumen)
     print(f"  {municipio}: total esperado por sectores SCIAN = {total_esperado}", flush=True)
@@ -265,6 +277,7 @@ def importar_municipio(s, s3, con, corte_id, prefijo, municipio):
 
 
 def preparar_indicadores(con, corte_id):
+    """Agrega establecimientos por municipio y SCIAN y persiste sus porcentajes en la transacción del llamador."""
     with con.cursor() as cur:
         cur.execute(
             """WITH cuenta AS (
@@ -287,6 +300,7 @@ def preparar_indicadores(con, corte_id):
 
 
 def publicar(con, corte_id):
+    """Calcula indicadores y cambia a publicado el corte del importador manual en la misma transacción."""
     with con.transaction():
         preparar_indicadores(con, corte_id)
         with con.cursor() as cur:
@@ -300,6 +314,7 @@ def publicar(con, corte_id):
 
 
 def marcar_error(con, corte_id, error, *, solo_procesando=False):
+    """Registra el fallo del corte y su log; opcionalmente exige que siga en procesamiento."""
     with con.transaction():
         with con.cursor() as cur:
             cur.execute(
@@ -317,6 +332,7 @@ def marcar_error(con, corte_id, error, *, solo_procesando=False):
 
 
 def main():
+    """Interpreta los modos municipal y estatal y coordina la importación manual bajo el candado del comando."""
     p = argparse.ArgumentParser()
     grupo = p.add_mutually_exclusive_group(required=True)
     grupo.add_argument("--municipio", metavar="21XXX", help="Prueba con un municipio, sin publicar")

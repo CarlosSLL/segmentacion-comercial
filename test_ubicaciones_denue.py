@@ -1,3 +1,5 @@
+"""Pruebas con objetos S3 simulados para comprobar formatos, deduplicación y descarte de coordenadas inválidas."""
+
 import gzip
 import io
 import json
@@ -8,8 +10,10 @@ from ubicaciones_denue import leer_ubicaciones
 
 
 class UbicacionesDenueTest(unittest.TestCase):
+    """Agrupa las comprobaciones automatizadas de este módulo."""
     @patch("ubicaciones_denue.boto3.client")
     def test_recuperacion_y_paginas_del_corte(self, cliente):
+        """Verifica recuperacion y paginas del corte."""
         s3 = cliente.return_value
         recuperacion = "corte/recuperacion-20260101/21114/establecimientos.json.gz"
         pagina = "corte/21114/pagina_0000001_0000100.json.gz"
@@ -33,6 +37,7 @@ class UbicacionesDenueTest(unittest.TestCase):
 
     @patch("ubicaciones_denue.boto3.client")
     def test_muestra_json_y_coordenadas_ausentes(self, cliente):
+        """Verifica muestra json y coordenadas ausentes."""
         s3 = cliente.return_value
         s3.get_object.return_value = {
             "Body": io.BytesIO(b'[{"Id":"1","AreaGeo":"211140001"},{"Id":"2","AreaGeo":"211140001","Latitud":0,"Longitud":0}]')
@@ -42,6 +47,7 @@ class UbicacionesDenueTest(unittest.TestCase):
         s3.get_paginator.assert_not_called()
 
     def test_sin_ruta_o_sin_establecimientos(self):
+        """Verifica sin ruta o sin establecimientos."""
         self.assertEqual(leer_ubicaciones(None, "21114", {"1": "Comercio"}, 10), [])
         self.assertEqual(leer_ubicaciones("s3://denue/corte", "21114", {}, 10), [])
 

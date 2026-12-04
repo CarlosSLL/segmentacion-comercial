@@ -316,6 +316,13 @@ En EC2 se verificó una ejecución real mediante `systemd-run` con acceso al buc
 
 ## 9. Documentación adicional
 
+- [Guía del desarrollador](docs/GUIA_DESARROLLADOR.md) y [arquitectura](docs/ARQUITECTURA.md)
+- [Flujo DENUE](docs/FLUJO_DATOS.md) y [diccionario de datos](docs/BASE_DATOS.md)
+- [Machine learning y especialización económica](docs/MACHINE_LEARNING.md)
+- [Contratos y ejemplos de la API](docs/API.md)
+- [Despliegue](docs/DESPLIEGUE.md) y [solución de problemas](docs/SOLUCION_PROBLEMAS.md)
+- [Inventario de archivos](docs/ESTRUCTURA_REPOSITORIO.md)
+
 - [Metodología CRISP-DM, limpieza, PCA y evaluación de modelos](CRISP_DM_Segmentacion_Comercial_Puebla.md)
 - [Asistente Gemini: configuración, privacidad, límites y pruebas](ASISTENTE_IA.md)
 - [Worker DENUE: instalación, actualizaciones y recuperación](deploy/DENUE.md)

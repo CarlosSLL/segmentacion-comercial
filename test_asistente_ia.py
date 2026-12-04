@@ -1,3 +1,5 @@
+"""Pruebas ASGI del asistente y compatibilidad OpenAPI. Usa agregados ficticios y sustituye el cliente Gemini para no consumir cuota."""
+
 import asyncio
 import json
 import os
@@ -19,6 +21,7 @@ CORTE = {"id": 4, "periodo": "captura_api_20261130"}
 
 
 def perfil(clave, corte, limite):
+    """Devuelve un perfil sintético con proporción distinta para cada municipio de prueba."""
     nombre = "Puebla" if clave == "21114" else "Cholula"
     proporcion = 10.0 if clave == "21114" else 15.0
     return {
@@ -31,7 +34,9 @@ def perfil(clave, corte, limite):
 
 
 def pedir(app, ruta, **argumentos):
+    """Ejecuta un POST al asistente en memoria usando el transporte ASGI de httpx."""
     async def peticion():
+        """Ejecuta una solicitud ASGI en memoria contra el endpoint de prueba."""
         transporte = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transporte, base_url="http://test") as cliente:
             return await cliente.post(f"/api/v1/ia/{ruta}", **argumentos)
@@ -39,7 +44,9 @@ def pedir(app, ruta, **argumentos):
 
 
 class DatosTest(unittest.TestCase):
+    """Agrupa las comprobaciones automatizadas de este módulo."""
     def setUp(self):
+        """Prepara datos y dependencias simuladas para aislar cada caso."""
         self.perfil = Mock(side_effect=perfil)
         self.comparar = Mock(return_value={"corte": CORTE, "municipios": [
             {"clave": "21114", "municipio": "Puebla", "cantidad": 20, "porcentaje": 2.0},
@@ -59,10 +66,12 @@ class DatosTest(unittest.TestCase):
         self.estado = Mock(return_value={"461110": 8.0})
 
     def contexto(self, **filtros):
+        """Genera evidencia usando lectores simulados y filtros de prueba."""
         return recuperar(ia.Consulta(**filtros), perfil=self.perfil, comparar_giros=self.comparar,
                         similares=Mock(), segmentacion=self.segmentacion, participaciones_estatales=self.estado)
 
     def test_perfil_y_referencia_estatal(self):
+        """Verifica perfil y referencia estatal."""
         datos = self.contexto(tipo="perfil", municipio="21114", limite=10)
         self.perfil.assert_called_once_with("21114", None, 6)
         self.estado.assert_called_once_with(4, ["461110"])
@@ -75,12 +84,14 @@ class DatosTest(unittest.TestCase):
         self.assertIn("rentabilidad", salida.limitaciones[0])
 
     def test_comparacion_fija_el_corte_del_primer_municipio(self):
+        """Comprueba que la comparación usa el corte resuelto para ambos municipios."""
         datos = self.contexto(tipo="comparacion", municipio="21114", municipio_comparar="21119")
         self.perfil.assert_called_with("21119", 4, 6)
         self.assertEqual(datos.datos[-1].valor, -5.0)
         self.assertIn("Puebla menos Cholula", datos.datos[-1].observacion)
 
     def test_nichos_y_competencia_usan_la_misma_consulta_controlada(self):
+        """Verifica nichos y competencia usan la misma consulta controlada."""
         for tipo in ("nichos", "competencia"):
             datos = self.contexto(tipo=tipo, giros=["461110", "461110"], orden="porcentaje", corte_id=4)
             self.comparar.assert_called_with("461110", 4, "porcentaje")
@@ -88,6 +99,7 @@ class DatosTest(unittest.TestCase):
             self.assertTrue(any(d.valor == 5.0 and "Cholula" in d.indicador for d in datos.datos))
 
     def test_kmeans_respeta_un_subgrupo_y_contrasta_con_otro_grupo(self):
+        """Verifica kmeans respeta un subgrupo y contrasta con otro grupo."""
         datos = self.contexto(tipo="kmeans", corte_id=4, grupo=0, subgrupo=2)
         self.segmentacion.assert_called_once_with(4)
         self.assertTrue(any(d.valor == 35.0 and "Subgrupo 0.2" in d.indicador for d in datos.datos))
@@ -97,6 +109,7 @@ class DatosTest(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 404)
 
     def test_consulta_estatal_parametriza_el_corte_y_codigos(self):
+        """Verifica consulta estatal parametriza el corte y codigos."""
         with patch.object(api, "db") as db:
             cur = db.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
             cur.fetchall.return_value = [{"codigo_scian": "461110", "porcentaje": 8.0}]
@@ -105,7 +118,9 @@ class DatosTest(unittest.TestCase):
 
 
 class EndpointsTest(unittest.TestCase):
+    """Agrupa las comprobaciones automatizadas de este módulo."""
     def setUp(self):
+        """Prepara datos y dependencias simuladas para aislar cada caso."""
         self.app = FastAPI()
         self.contexto = Contexto(CORTE["id"], CORTE["periodo"])
         self.contexto.agregar("Unidades registradas", 20, "Se registraron 20 unidades.")
@@ -118,6 +133,7 @@ class EndpointsTest(unittest.TestCase):
         self.addCleanup(env.stop)
 
     def test_cache_mismo_corte_y_evidencia_actualizada(self):
+        """Comprueba los aciertos de caché y la invalidación al cambiar la evidencia."""
         plan = ia.Plan(suficiente=True, evidencia=["D1"], acciones=[])
         with patch.object(ia, "seleccionar", return_value=plan) as proveedor:
             primera = pedir(self.app, "interpretar", json=self.payload)
@@ -130,6 +146,7 @@ class EndpointsTest(unittest.TestCase):
         self.assertEqual(proveedor.call_count, 2)
 
     def test_rechaza_ids_inventados_y_devuelve_insuficiencia_explicita(self):
+        """Verifica rechaza ids inventados y devuelve insuficiencia explicita."""
         with patch.object(ia, "seleccionar", side_effect=[
             ia.Plan(suficiente=True, evidencia=["D99"], acciones=[]),
             ia.Plan(suficiente=False, evidencia=[], acciones=[]),
@@ -142,6 +159,7 @@ class EndpointsTest(unittest.TestCase):
         self.assertEqual(insuficiente.json()["datos_utilizados"], [])
 
     def test_no_devuelve_input_sensible_o_cuerpos_excesivos(self):
+        """Verifica no devuelve input sensible o cuerpos excesivos."""
         secretos = ["sk-123456789011", "AIza-ejemplo-secreto", "privado@ejemplo.test", "clave-de-prueba"]
         with patch.object(ia, "seleccionar") as proveedor:
             for secreto in secretos:
@@ -155,6 +173,7 @@ class EndpointsTest(unittest.TestCase):
         self.recuperar.assert_not_called()
 
     def test_fastapi_integrado_conecta_el_corte_y_no_cachea_preguntas(self):
+        """Verifica fastapi integrado conecta el corte y no cachea preguntas."""
         pregunta = {**self.payload, "pregunta": "¿Qué actividad tiene mayor presencia?"}
         with (
             patch.object(api, "perfil", side_effect=perfil) as recuperar_perfil,
@@ -170,6 +189,7 @@ class EndpointsTest(unittest.TestCase):
         recuperar_perfil.assert_called_with("21114", 4, 6)
 
     def test_no_configurado_y_limites(self):
+        """Verifica no configurado y limites."""
         with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
             self.assertEqual(pedir(self.app, "interpretar", json=self.payload).status_code, 503)
         with patch.dict(os.environ, {"IA_MAX_LLAMADAS_DIA": "1"}), patch.object(
@@ -187,6 +207,7 @@ class EndpointsTest(unittest.TestCase):
             proveedor.assert_called_once()
 
     def test_proveedor_usa_gemini_y_nunca_reenvia_sus_errores(self):
+        """Verifica proveedor usa gemini y nunca reenvia sus errores."""
         fallos = [
             (errors.ClientError(429, {"error": {"message": "clave-de-prueba"}}), 429),
             (httpx2.ConnectError("clave-de-prueba"), 503),
@@ -222,6 +243,7 @@ class EndpointsTest(unittest.TestCase):
                 self.assertNotIn("clave-de-prueba", respuesta.text)
 
     def test_openapi_anterior_se_conserva(self):
+        """Verifica openapi anterior se conserva."""
         consultas = {
             "estado": [], "cortes": [], "municipios": [],
             "municipios/{clave}/perfil": ["clave", "corte_id", "limite"],

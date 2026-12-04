@@ -1,5 +1,7 @@
 """API de interpretación comercial. El modelo selecciona evidencia, el servidor redacta los hechos."""
 
+# API del asistente comercial. Recibe filtros o preguntas y devuelve evidencia verificada. Usa FastAPI, Pydantic y Google Gen AI; administra caché y cuotas en memoria.
+
 import hashlib
 import json
 import os
@@ -46,6 +48,7 @@ Para interpretación sin pregunta prioriza los hechos relevantes y contrastes. D
 de porcentajes; el modelo K-Means describe proporciones. No estimes ventas, demanda o rentabilidad."""
 
 
+# Valida los filtros permitidos para cada tipo de análisis.
 class Consulta(BaseModel):
     model_config = ConfigDict(extra="forbid")
     tipo: Tipo
@@ -60,6 +63,7 @@ class Consulta(BaseModel):
     subgrupo: int | None = Field(default=None, ge=0)
     limite: int = Field(default=6, ge=1, le=100)
 
+    # Rechaza combinaciones incoherentes de municipios, niveles y códigos SCIAN.
     @model_validator(mode="after")
     def validar_filtros(self):
         campos = {
@@ -80,9 +84,11 @@ class Consulta(BaseModel):
         return self
 
 
+# Extiende Consulta con texto acotado del emprendedor.
 class Pregunta(Consulta):
     pregunta: Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=500)]
 
+    # Rechaza patrones comunes de contacto, enlaces o credenciales antes de recuperar datos.
     @model_validator(mode="after")
     def evitar_contacto(self):
         if re.search(r"(?i)https?://|\b(?:sk-|AIza)[\w-]{8,}|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\d[ ()+.-]*){10}", self.pregunta):
@@ -90,6 +96,7 @@ class Pregunta(Consulta):
         return self
 
 
+# Esquema de respuesta del modelo con IDs de evidencia y acciones permitidas.
 class Plan(BaseModel):
     model_config = ConfigDict(extra="forbid")
     suficiente: bool
@@ -97,6 +104,7 @@ class Plan(BaseModel):
     acciones: list[Accion]
 
 
+# Contrato de salida con procedencia, hechos, hipótesis, riesgos y recomendaciones.
 class Analisis(BaseModel):
     resumen: str
     hallazgos: list[str]
@@ -109,11 +117,14 @@ class Analisis(BaseModel):
     periodo: str
 
 
+# Restringe el tamaño del cuerpo IA y evita devolver la entrada inválida en errores de validación.
 class RutaAcotada(APIRoute):
     def get_route_handler(self):
+        """Envuelve el handler FastAPI para acotar el cuerpo y sanitizar errores."""
         siguiente = super().get_route_handler()
 
         async def atender(request):
+            """Lee el cuerpo hasta el máximo y lo entrega al handler con una solicitud reconstruida."""
             cuerpo = bytearray()
             async for bloque in request.stream():
                 if len(cuerpo) + len(bloque) > 4096:
@@ -121,6 +132,7 @@ class RutaAcotada(APIRoute):
                 cuerpo.extend(bloque)
 
             async def recibir():
+                """Reproduce el cuerpo validado en un mensaje ASGI para la ruta."""
                 return {"type": "http.request", "body": bytes(cuerpo), "more_body": False}
 
             try:
@@ -131,8 +143,10 @@ class RutaAcotada(APIRoute):
         return atender
 
 
+# Concentra contadores locales, reservas concurrentes y caché LRU por proceso.
 class Controles:
     def __init__(self):
+        """Inicializa el estado que conserva este objeto durante su uso."""
         self.lock = Lock()
         self.minuto = None
         self.dia = None
@@ -143,6 +157,7 @@ class Controles:
         self.cache = OrderedDict()
 
     def admitir(self, cliente):
+        """Consume una solicitud del cliente y del proceso en la ventana actual; devuelve 429 al excederla."""
         minuto = int(time.monotonic() // 60)
         with self.lock:
             if minuto != self.minuto:
@@ -154,6 +169,7 @@ class Controles:
             self.total_minuto += 1
 
     def obtener_o_reservar(self, clave, guardar, limite):
+        """Devuelve un hit reutilizable o reserva una llamada al proveedor con cuota diaria y control de concurrencia."""
         ahora = time.monotonic()
         dia = int(time.time() // 86400)
         with self.lock:
@@ -173,6 +189,7 @@ class Controles:
         return None
 
     def liberar(self, clave, resultado):
+        """Libera la reserva y guarda el resultado cacheable con caducidad."""
         with self.lock:
             self.en_curso.discard(clave)
             if resultado is not None:
@@ -183,6 +200,7 @@ class Controles:
 
 
 def seleccionar(modelo, api_key, entrada):
+    """Envía solo el contexto agregado a Gemini y valida su JSON. Traduce errores del SDK a mensajes HTTP sin credenciales."""
     try:
         import httpx2
         from google import genai
@@ -219,6 +237,7 @@ def seleccionar(modelo, api_key, entrada):
 
 
 def presentar(plan, contexto):
+    """Comprueba que los IDs citados existan y redacta la respuesta a partir de los valores de origen."""
     disponibles = {dato.id: dato for dato in contexto.datos}
     if plan is None or len(plan.evidencia) > 5 or len(plan.acciones) > 3 or not set(plan.evidencia) <= disponibles.keys():
         raise HTTPException(502, "La respuesta de IA no pudo validarse contra los datos del corte.")
@@ -241,10 +260,12 @@ def presentar(plan, contexto):
 
 
 def crear_router(recuperar):
+    """Registra los dos POST de IA con la función de recuperación inyectada y controles propios del router."""
     router = APIRouter(prefix="/api/v1/ia", tags=["Asistente IA"], route_class=RutaAcotada)
     controles = Controles()
 
     def analizar(consulta, cliente, pregunta=None):
+        """Coordina validación de configuración, recuperación, caché, proveedor y liberación de reserva."""
         api_key, modelo = (os.getenv(nombre, "").strip() for nombre in ("GEMINI_API_KEY", "GEMINI_MODEL"))
         if not api_key or not modelo:
             raise HTTPException(503, "El asistente IA no está configurado en el servidor.")
@@ -284,10 +305,12 @@ def crear_router(recuperar):
         finally:
             controles.liberar(clave, resultado if cacheable else None)
 
+    # Solicita hallazgos sobre filtros del módulo sin pregunta libre.
     @router.post("/interpretar", response_model=Analisis)
     def interpretar(consulta: Consulta, request: Request):
         return analizar(consulta, request.client.host if request.client else "desconocido")
 
+    # Responde usando los filtros y el texto validado, sin cachear la pregunta.
     @router.post("/preguntar", response_model=Analisis)
     def preguntar(consulta: Pregunta, request: Request):
         return analizar(consulta, request.client.host if request.client else "desconocido", consulta.pregunta)

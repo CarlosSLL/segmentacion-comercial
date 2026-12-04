@@ -1,5 +1,7 @@
 """Lectura de coordenadas desde los archivos originales de un corte DENUE."""
 
+# Lee objetos originales de S3 para el mapa. Cruza IDs del municipio y del corte y devuelve solo filas con coordenadas utilizables; no geocodifica.
+
 import gzip
 import json
 import re
@@ -11,6 +13,7 @@ from botocore.config import Config
 
 
 def objetos_municipales(s3, bucket, prefijo, clave):
+    """Enumera solo objetos del municipio en las variantes de rutas compatibles."""
     if prefijo.endswith((".json", ".json.gz")):
         yield prefijo
         return
@@ -34,6 +37,7 @@ def objetos_municipales(s3, bucket, prefijo, clave):
 
 
 def leer_ubicaciones(ruta, clave, establecimientos, limite):
+    """Devuelve coordenadas válidas para IDs autorizados hasta el límite; descarta coordenadas ausentes, inválidas o repetidas por ID."""
     if not ruta or not establecimientos:
         return []
     origen = urlsplit(ruta)

@@ -1,3 +1,5 @@
+"""Experimento de solo lectura sobre el grupo mayoritario del corte 4. Compara asignaciones de K-Means sobre proporciones, PCA y raíz cuadrada; imprime métricas calculadas en el espacio original."""
+
 
 import numpy as np
 

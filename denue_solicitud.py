@@ -1,5 +1,7 @@
 """Señal local ligera que utiliza la API para solicitar una comprobación."""
 
+# Coordina la señal local del panel con el worker systemd. Lee el próximo intento de un JSON y crea el archivo pendiente si procede; no consulta INEGI ni PostgreSQL.
+
 import logging
 import json
 import os
@@ -8,6 +10,7 @@ from pathlib import Path
 
 
 def intervalo():
+    """Lee los segundos del intervalo y valida el mínimo; un valor inválido produce ValueError."""
     segundos = int(os.getenv("DENUE_INTERVALO_SEGUNDOS", "86400"))
     if segundos < 60:
         raise ValueError("DENUE_INTERVALO_SEGUNDOS debe ser de al menos 60 segundos")
@@ -15,6 +18,7 @@ def intervalo():
 
 
 def toca_comprobar(directorio, ahora):
+    """Compara la hora del llamador con el estado persistido o con la marca de comprobación antigua."""
     estado = leer_estado(directorio)
     if estado:
         return ahora >= estado["proxima_comprobacion"]
@@ -26,6 +30,7 @@ def toca_comprobar(directorio, ahora):
 
 
 def leer_estado(directorio):
+    """Lee estado.json o devuelve un diccionario vacío si todavía no existe."""
     try:
         return json.loads((directorio / "estado.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -33,6 +38,7 @@ def leer_estado(directorio):
 
 
 def guardar_estado(directorio, estado):
+    """Escribe el JSON en un temporal, sincroniza los datos y lo reemplaza para que los lectores vean una versión completa."""
     temporal = directorio / "estado.json.tmp"
     with temporal.open("w", encoding="utf-8") as archivo:
         json.dump(estado, archivo, ensure_ascii=False)
@@ -42,6 +48,7 @@ def guardar_estado(directorio, estado):
 
 
 def solicitar():
+    """Deja una señal agrupable si la comprobación está vencida y hay directorio configurado. Registra fallos locales sin propagarlos."""
     ruta = os.getenv("DENUE_DIRECTORIO_ESTADO")
     if not ruta:
         return

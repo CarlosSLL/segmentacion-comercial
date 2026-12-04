@@ -8,6 +8,8 @@ Ejecutar dentro de ~/segmentacion-puebla:
 
 Requiere importar_denue.py, reanudar_denue.py y .env junto al archivo.
 """
+
+# Diagnóstico de paginación. Consulta el municipio con el cliente DENUE compartido e imprime dónde reaparece un ID; no importa registros.
 import argparse
 import re
 
@@ -17,6 +19,7 @@ import reanudar_denue as recuperar
 
 
 def diagnosticar(municipio: str):
+    """Consulta lotes del municipio para identificar IDs presentes en más de una página."""
     if not re.fullmatch(r'21\d{3}', municipio):
         raise ValueError('Se requiere clave municipal de cinco digitos que empiece con 21')
     if not denue.TOKEN or not denue.DB_PASSWORD:

@@ -1,3 +1,5 @@
+"""Pruebas del cálculo LQ y la ruta FastAPI con SQLite en memoria y datos sintéticos de municipios reales; no consulta PostgreSQL de producción."""
+
 import asyncio
 import sqlite3
 import unittest
@@ -12,27 +14,35 @@ import api_puebla_v2 as api
 class CursorSQL:
     """Ejecuta también la consulta de producción, ajustando solo los marcadores del driver."""
     def __init__(self, conexion):
+        """Inicializa el estado que conserva este objeto durante su uso."""
         self.cursor = conexion.cursor()
 
     def __enter__(self):
+        """Entrega el cursor de prueba al bloque with."""
         return self
 
     def __exit__(self, *_):
+        """Cierra el cursor temporal al salir del bloque."""
         self.cursor.close()
 
     def execute(self, sql, params=()):
+        """Ejecuta la consulta de producción sustituyendo solo los marcadores de parámetros."""
         self.cursor.execute(sql.replace("%s", "?"), params)
 
     def fetchone(self):
+        """Devuelve una fila como diccionario o None cuando se agotó el cursor."""
         fila = self.cursor.fetchone()
         return dict(fila) if fila is not None else None
 
     def fetchall(self):
+        """Devuelve las filas restantes como diccionarios."""
         return [dict(fila) for fila in self.cursor.fetchall()]
 
 
 class EspecializacionesTest(unittest.TestCase):
+    """Agrupa las comprobaciones automatizadas de este módulo."""
     def setUp(self):
+        """Prepara datos y dependencias simuladas para aislar cada caso."""
         self.con = sqlite3.connect(":memory:", check_same_thread=False)
         self.con.row_factory = sqlite3.Row
         self.addCleanup(self.con.close)
@@ -59,6 +69,7 @@ class EspecializacionesTest(unittest.TestCase):
 
         @contextmanager
         def db():
+            """Entrega la base de prueba cuando la API solicita una conexión."""
             yield self
 
         parche = patch.object(api, "db", side_effect=db)
@@ -66,16 +77,20 @@ class EspecializacionesTest(unittest.TestCase):
         self.addCleanup(parche.stop)
 
     def cursor(self):
+        """Abre el adaptador de cursor compartido por las solicitudes ASGI de prueba."""
         return CursorSQL(self.con)
 
     def peticion(self, clave, corte=None):
+        """Ejecuta una solicitud ASGI en memoria contra el endpoint de prueba."""
         async def ejecutar():
+            """Proporciona una operación simulada con datos de prueba controlados."""
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api.app), base_url="http://test") as c:
                 return await c.get(f"/api/v1/municipios/{clave}/especializaciones",
                                    params={} if corte is None else {"corte_id": corte})
         return asyncio.run(ejecutar())
 
     def test_acteopan_acepta_los_tres_umbrales_exactos_y_agrupa_clases(self):
+        """Verifica acteopan acepta los tres umbrales exactos y agrupa clases."""
         respuesta = self.peticion("21005", 4)
         self.assertEqual(respuesta.status_code, 200)
         datos = respuesta.json()
@@ -93,6 +108,7 @@ class EspecializacionesTest(unittest.TestCase):
         self.assertAlmostEqual(fila["porcentaje_estatal"], 100 * 200 / 12000)
 
     def test_cohuecan_devuelve_especializaciones_multiples_ordenadas(self):
+        """Verifica cohuecan devuelve especializaciones multiples ordenadas."""
         resultado = self.peticion("21033", 4).json()
         self.assertEqual(resultado["municipio"]["nombre"], "Cohuecan")
         filas = resultado["especializaciones"]
@@ -100,6 +116,7 @@ class EspecializacionesTest(unittest.TestCase):
         self.assertEqual([f["lq"] for f in filas], [60, 12])
 
     def test_huitzilan_no_alcanza_la_cantidad_y_tlanepantla_no_alcanza_los_otros_umbrales(self):
+        """Verifica huitzilan no alcanza la cantidad y tlanepantla no alcanza los otros umbrales."""
         for clave, nombre in [("21078", "Huitzilan de Serdán"), ("21182", "Tlanepantla"), ("21180", "Tlahuapan")]:
             with self.subTest(clave=clave):
                 respuesta = self.peticion(clave, 4)
@@ -108,6 +125,7 @@ class EspecializacionesTest(unittest.TestCase):
                 self.assertEqual(respuesta.json()["especializaciones"], [])
 
     def test_corte_vigente_y_rechazo_de_corte_no_publicado_o_municipio_invalido(self):
+        """Comprueba la resolución del corte vigente y los estados HTTP de rechazo."""
         vigente = self.peticion("21005").json()
         self.assertEqual(vigente["corte_id"], 5)
         self.assertEqual(vigente["especializaciones"], [])

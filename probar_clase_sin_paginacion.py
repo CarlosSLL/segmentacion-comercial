@@ -8,12 +8,15 @@ Uso:
 
 Requiere importar_denue.py (versión corregida) y .env en la misma carpeta.
 """
+
+# Diagnóstico de una clase SCIAN. Consulta Cuantificar y un bloque completo del municipio, valida IDs y muestra resultados sin persistir establecimientos.
 import argparse
 import re
 import importar_denue as denue
 
 
 def comprobar(municipio: str, clase: str):
+    """Compara Cuantificar con una petición completa de la clase y verifica los IDs sin importar datos."""
     if not re.fullmatch(r"21\d{3}", municipio):
         raise ValueError("Municipio inválido: se esperan cinco dígitos, iniciando con 21")
     if not re.fullmatch(r"\d{6}", clase):

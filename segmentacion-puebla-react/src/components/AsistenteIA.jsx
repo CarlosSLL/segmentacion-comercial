@@ -1,3 +1,5 @@
+/** Panel de inteligencia comercial. Adapta el módulo y sus filtros para el backend; React solo presenta la respuesta estructurada. */
+
 import { useEffect, useRef, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { apiPost } from '../api.js'
@@ -11,6 +13,7 @@ const SECCIONES = [
   ['limitaciones', 'Limitaciones'],
 ]
 
+/** Añade opciones de comparación y enfoque y reinicia el formulario cuando cambia el contexto. */
 export default function AsistenteIA({ filtros, municipalities = [] }) {
   const [destino, setDestino] = useState('')
   const [enfoque, setEnfoque] = useState('nichos')
@@ -35,6 +38,7 @@ export default function AsistenteIA({ filtros, municipalities = [] }) {
   </Panel>
 }
 
+/** Gestiona pregunta, carga y resultado; cancela la solicitud previa al cambiar el contexto. */
 function ConsultaIA({ filtros }) {
   const [abierto, setAbierto] = useState(false)
   const [pregunta, setPregunta] = useState('')
@@ -42,6 +46,7 @@ function ConsultaIA({ filtros }) {
   const pendiente = useRef(null)
   useEffect(() => () => pendiente.current?.abort(), [])
 
+  /** Elige interpretar o preguntar, envía los filtros y solo presenta el último resultado vigente. */
   async function consultar(texto) {
     pendiente.current?.abort()
     const controller = new AbortController()
@@ -77,6 +82,7 @@ function ConsultaIA({ filtros }) {
   </div>
 }
 
+/** Presenta evidencias verificadas por FastAPI, limitaciones y procedencia, como texto React. */
 function Respuesta({ analisis }) {
   return <div className="assistant-answer">
     <p className="small-muted">Fuente INEGI · DENUE | Corte #{analisis.corte_id} · {analisis.periodo}</p>

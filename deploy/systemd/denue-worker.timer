@@ -2,7 +2,9 @@
 Description=Comprobación periódica de ediciones DENUE
 
 [Timer]
+# Despierta cada 15 minutos; el estado del worker decide si procede consultar.
 OnCalendar=*-*-* *:00/15:00
+# Recupera una activación de calendario omitida mientras el timer no estuvo activo.
 Persistent=true
 Unit=denue-worker.service
 
