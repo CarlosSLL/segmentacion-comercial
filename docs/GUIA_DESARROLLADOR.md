@@ -15,7 +15,9 @@ Un **corte** identifica los datos que corresponden a una captura. Una **clase SC
 | --- | --- | --- |
 | Consulta o contrato | `api_puebla_v2.py`, [API](API.md) | Agrega una prueba del endpoint con datos controlados. Conserva la resolución del corte. |
 | Pantalla, filtro o CSV | `segmentacion-puebla-react/src/`, [Frontend](ARQUITECTURA.md#frontend) | Ejecuta Node tests y build. Comprueba cargas, listas vacías y errores. |
-| Worker o ingesta | `worker_denue.py`, [Flujo DENUE](FLUJO_DATOS.md) | Usa simulaciones y verifica que el último corte publicado siga accesible ante fallos. |
+| Worker o ingesta | `worker_denue.py`, `denue/extraccion.py`, [Contratos DENUE](CONTRATOS_DENUE.md) | Usa simulaciones y verifica que el último corte publicado siga accesible ante fallos. |
+
+Para código nuevo, importa `extraer_municipio` desde `denue.extraccion`. La importación histórica desde `reanudar_denue_jerarquia_corregida` apunta a la misma función, y el script de raíz conserva las opciones `--probar` y `--reanudar`. Comprueba la extracción con `python -m unittest tests.test_extraccion_denue -v`.
 | Descripción de grupos | [Machine learning](MACHINE_LEARNING.md) | Busca las implementaciones en `ml/general/` y `ml/subgrupos/`. Empieza con `--help` y reserva `--verificar` para un entorno aprobado. |
 | IA | `asistente_datos.py` y `asistente_ia.py`, [guía Gemini](../ASISTENTE_IA.md) | Usa mocks. Los datos citados deben existir en el contexto. |
 
