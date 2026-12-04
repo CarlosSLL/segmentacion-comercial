@@ -21,6 +21,19 @@ Un **corte** identifica los datos que corresponden a una captura. Una **clase SC
 
 La suite local usa dobles de INEGI, S3 y Gemini, además de SQLite en memoria para ciertos cálculos SQL. Los scripts de nombre `probar_*` son diagnósticos manuales. Revisa el inventario antes de ejecutarlos.
 
+## Herramientas manuales de diagnóstico
+
+Estos comandos parten de la raíz y usan el entorno virtual del proyecto. Sus efectos son distintos de los de la suite automatizada.
+
+| Comando | Tipo | Dependencias y efecto |
+| --- | --- | --- |
+| `python scripts/diagnosticos/verificar_token.py` | Lectura · INEGI | Usa `requests` y `DENUE_TOKEN`, o solicita el token de forma interactiva. Hace una consulta de prueba. |
+| `python scripts/diagnosticos/probar_denue.py` | Lectura · INEGI | Usa `requests` y el token DENUE. Permite realizar consultas de la API y mostrar la respuesta o un error. |
+| `python scripts/diagnosticos/probar_paginacion.py` | Lectura · INEGI | Usa `requests` y el token DENUE. Compara conteos e IDs por rangos de registros. |
+| `python scripts/diagnosticos/probar_s3.py` | Escritura de prueba · S3 | Usa `boto3` y la cadena habitual de credenciales AWS. Crea o sobrescribe `pruebas/conexion.txt` en el bucket definido en el script y luego lo lee. |
+
+Las tres herramientas de INEGI no escriben en PostgreSQL ni en S3. Pueden solicitar el token al cargar el módulo si falta en el entorno. Ejecuta estas utilidades solo cuando quieras realizar el diagnóstico correspondiente. Antes de usar la de S3, verifica el bucket, la cuenta y los permisos de escritura. La comprobación local sin servicios se hace con `python -m compileall -q scripts`.
+
 ## Ejecutar las pruebas Python
 
 Las cinco suites están en [tests/](../tests/). Ejecuta estos comandos desde la raíz del repositorio:
